@@ -73,6 +73,7 @@ export function DashboardView() {
   }, []);
 
   const [fundFilterCategory, setFundFilterCategory] = useState<string>("all");
+  const [fundSortOrder, setFundSortOrder] = useState<"desc" | "asc">("desc");
   const [selectedMarketRegion, setSelectedMarketRegion] = useState<MarketRegion>("india");
 
   // Detect user's preferred or timezone location to set regional market ticker & default currency
@@ -623,65 +624,99 @@ export function DashboardView() {
                 { id: "debt", label: "Debt & Other" },
               ];
 
-              const getCategoryCount = (catId: string) => {
-                return topFunds.filter((fund: any) => {
-                  if (catId === "all") return true;
-                  const cat = (fund.category || "").toLowerCase();
-                  if (catId === "large") return cat.includes("large");
-                  if (catId === "mid") return cat.includes("mid");
-                  if (catId === "small") return cat.includes("small");
-                  if (catId === "flexi") return cat.includes("flexi") || cat.includes("multi");
-                  if (catId === "index") return cat.includes("index");
-                  if (catId === "elss") return cat.includes("elss") || cat.includes("tax");
-                  if (catId === "debt") return cat.includes("debt") || cat.includes("g-sec") || cat.includes("liquid") || cat.includes("contra") || cat.includes("arbitrage") || cat.includes("international");
-                  return true;
-                }).length;
+              const matchesFundCategory = (fund: any, catId: string) => {
+                if (catId === "all") return true;
+                const cat = (fund.category || "").toLowerCase();
+                if (catId === "large") return cat.includes("large");
+                if (catId === "mid") return cat.includes("mid");
+                if (catId === "small") return cat.includes("small");
+                if (catId === "flexi") return cat.includes("flexi") || cat.includes("multi");
+                if (catId === "index") return cat.includes("index");
+                if (catId === "elss") return cat.includes("elss") || cat.includes("tax");
+                if (catId === "debt") {
+                  return (
+                    cat.includes("debt") ||
+                    cat.includes("g-sec") ||
+                    cat.includes("liquid") ||
+                    cat.includes("contra") ||
+                    cat.includes("arbitrage") ||
+                    cat.includes("international")
+                  );
+                }
+                return true;
               };
 
-              const displayFunds = topFunds.filter((fund: any) => {
-                if (fundFilterCategory === "all") return true;
-                const cat = (fund.category || "").toLowerCase();
-                if (fundFilterCategory === "large") return cat.includes("large");
-                if (fundFilterCategory === "mid") return cat.includes("mid");
-                if (fundFilterCategory === "small") return cat.includes("small");
-                if (fundFilterCategory === "flexi") return cat.includes("flexi") || cat.includes("multi");
-                if (fundFilterCategory === "index") return cat.includes("index");
-                if (fundFilterCategory === "elss") return cat.includes("elss") || cat.includes("tax");
-                if (fundFilterCategory === "debt") return cat.includes("debt") || cat.includes("g-sec") || cat.includes("liquid") || cat.includes("contra") || cat.includes("arbitrage") || cat.includes("international");
-                return true;
-              });
+              const getCategoryCount = (catId: string) =>
+                topFunds.filter((fund: any) => matchesFundCategory(fund, catId)).length;
+
+              const displayFunds = topFunds
+                .filter((fund: any) => matchesFundCategory(fund, fundFilterCategory))
+                .sort((a: any, b: any) => {
+                  const dir = fundSortOrder === "desc" ? 1 : -1;
+                  const diff1y = (Number(b.return_1y) || 0) - (Number(a.return_1y) || 0);
+                  if (diff1y !== 0) return diff1y * dir;
+                  return ((Number(b.return_3y) || 0) - (Number(a.return_3y) || 0)) * dir;
+                });
 
               return (
                 <div className="space-y-6">
-                  {/* Category Filter Pills Bar - Apple/Google Segmented Design */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
-                    {filterOptions.map((opt) => {
-                      const isActive = fundFilterCategory === opt.id;
-                      const count = getCategoryCount(opt.id);
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setFundFilterCategory(opt.id)}
-                          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all duration-150 cursor-pointer active:scale-95 ${
-                            isActive
-                              ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-semibold border border-zinc-900 dark:border-white shadow-xs"
-                              : "bg-white dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] hover:border-zinc-300 dark:hover:border-white/20 shadow-2xs"
-                          }`}
-                        >
-                          <span>{opt.label}</span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono transition-colors ${
+                  {/* Category Filter Pills Bar + Annual Return Sort Toggle */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
+                      {filterOptions.map((opt) => {
+                        const isActive = fundFilterCategory === opt.id;
+                        const count = getCategoryCount(opt.id);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFundFilterCategory(opt.id)}
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all duration-150 cursor-pointer active:scale-95 ${
                               isActive
-                                ? "bg-white/20 text-white dark:bg-zinc-950/15 dark:text-zinc-950 font-bold"
-                                : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
+                                ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-semibold border border-zinc-900 dark:border-white shadow-xs"
+                                : "bg-white dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] hover:border-zinc-300 dark:hover:border-white/20 shadow-2xs"
                             }`}
                           >
-                            {count}
-                          </span>
-                        </button>
-                      );
-                    })}
+                            <span>{opt.label}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono transition-colors ${
+                                isActive
+                                  ? "bg-white/20 text-white dark:bg-zinc-950/15 dark:text-zinc-950 font-bold"
+                                  : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Annual Return Sort Control */}
+                    <div className="inline-flex items-center self-start sm:self-auto shrink-0 p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200/90 dark:border-white/[0.08] select-none">
+                      <button
+                        type="button"
+                        onClick={() => setFundSortOrder("desc")}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap transition-all duration-150 cursor-pointer active:scale-95 ${
+                          fundSortOrder === "desc"
+                            ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white font-semibold shadow-xs"
+                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        Highest Return
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFundSortOrder("asc")}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap transition-all duration-150 cursor-pointer active:scale-95 ${
+                          fundSortOrder === "asc"
+                            ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white font-semibold shadow-xs"
+                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        Lowest Return
+                      </button>
+                    </div>
                   </div>
 
                   {/* Fund Grid */}
