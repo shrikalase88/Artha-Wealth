@@ -1,6 +1,6 @@
 """Supabase REST API client wrapper — replaces direct SQLAlchemy connection."""
 
-from collections.abc import Generator
+from threading import local
 from typing import Any
 
 import httpx
@@ -82,7 +82,6 @@ class SupabaseQuery:
 
     def execute(self, timeout: float = 30.0) -> SupabaseResponse:
         url = f"{self._client.base_url}/rest/v1/{self._table}{self._path_suffix}"
-        params = {k: v for k, v in self._params.items() if v != ""}
         clean_params = {}
         for k, v in self._params.items():
             if "=eq." in k:
@@ -125,38 +124,22 @@ class SupabaseClient:
     def __init__(self):
         self.base_url = settings.supabase_url.rstrip("/")
         self.service_key = settings.supabase_service_role_key
-        self.http = httpx.Client()
+        self._local = local()
         self.headers = {
             "Authorization": f"Bearer {self.service_key}",
             "apikey": self.service_key,
         }
 
+    @property
+    def http(self) -> httpx.Client:
+        client = getattr(self._local, "http", None)
+        if client is None:
+            client = httpx.Client()
+            self._local.http = client
+        return client
+
     def from_table(self, table: str) -> SupabaseQuery:
         return SupabaseQuery(self, table)
-
-    def storage_download(self, bucket: str, path: str) -> bytes:
-        url = f"{self.base_url}/storage/v1/object/{bucket}/{path}"
-        resp = self.http.get(url, headers=self.headers, timeout=60)
-        resp.raise_for_status()
-        return resp.content
-
-    def storage_upload(self, bucket: str, path: str, data: bytes, content_type: str = "application/octet-stream") -> None:
-        url = f"{self.base_url}/storage/v1/object/{bucket}/{path}"
-        resp = self.http.post(
-            url,
-            headers={**self.headers, "Content-Type": content_type},
-            content=data,
-            timeout=60,
-        )
-        if resp.status_code not in (200, 201):
-            # Try upsert
-            resp = self.http.put(
-                url,
-                headers={**self.headers, "Content-Type": content_type},
-                content=data,
-                timeout=60,
-            )
-            resp.raise_for_status()
 
 
 _client_instance: SupabaseClient | None = None

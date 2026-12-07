@@ -1,15 +1,9 @@
 """FastAPI application entry point with enterprise security & performance middleware."""
 
-import os
 import time
 from collections import defaultdict
-from pathlib import Path
 
-# Set yfinance cache directory to writable location on serverless environments
-os.environ["YFINANCE_CACHE_DIR"] = "/tmp/.cache"
-Path("/tmp/.cache").mkdir(exist_ok=True, parents=True)
-
-from fastapi import FastAPI, Request, Response, HTTPException
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
@@ -37,29 +31,39 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Gemini-API-Key", "Accept"],
 )
 
-# 3. Sliding-window IP Rate Limiter (Anti-DDoS & Brute-force protection)
+# 3. Sliding-window IP Rate Limiter (Anti-DDoS protection)
+# ponytail: per-process in-memory dict (reset on serverless cold start; upgrade to Redis for multi-instance limits)
 _IP_REQUEST_LOGS: dict[str, list[float]] = defaultdict(list)
 _MAX_REQUESTS_PER_MINUTE = 180
 _RATE_LIMIT_WINDOW = 60.0
+_MAX_TRACKED_IPS = 4096
 
 @app.middleware("http")
 async def rate_limit_and_security_middleware(request: Request, call_next):
     # Enforce payload size limit (max 10MB)
     content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > 10 * 1024 * 1024:
-        return Response(content="Payload size exceeds maximum allowed limit (10MB)", status_code=413)
+    if content_length:
+        try:
+            if int(content_length) > 10 * 1024 * 1024:
+                return Response(content="Payload size exceeds maximum allowed limit (10MB)", status_code=413)
+        except ValueError:
+            return Response(content="Invalid Content-Length header", status_code=400)
 
     # IP Rate Limiting (exclude health check)
     if request.url.path != "/health":
         client_ip = request.client.host if request.client else "unknown"
         now = time.time()
-        timestamps = _IP_REQUEST_LOGS[client_ip]
-        # Remove timestamps outside the sliding window
-        _IP_REQUEST_LOGS[client_ip] = [t for t in timestamps if now - t < _RATE_LIMIT_WINDOW]
-        
-        if len(_IP_REQUEST_LOGS[client_ip]) >= _MAX_REQUESTS_PER_MINUTE:
+        if len(_IP_REQUEST_LOGS) > _MAX_TRACKED_IPS:
+            stale = [ip for ip, ts in _IP_REQUEST_LOGS.items() if not ts or now - ts[-1] >= _RATE_LIMIT_WINDOW]
+            for ip in stale:
+                _IP_REQUEST_LOGS.pop(ip, None)
+
+        recent = [t for t in _IP_REQUEST_LOGS.get(client_ip, ()) if now - t < _RATE_LIMIT_WINDOW]
+        if len(recent) >= _MAX_REQUESTS_PER_MINUTE:
+            _IP_REQUEST_LOGS[client_ip] = recent
             return Response(content="Too Many Requests. Rate limit exceeded.", status_code=429)
-        _IP_REQUEST_LOGS[client_ip].append(now)
+        recent.append(now)
+        _IP_REQUEST_LOGS[client_ip] = recent
 
     response = await call_next(request)
 

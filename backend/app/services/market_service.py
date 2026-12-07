@@ -2,15 +2,12 @@
 
 import logging
 import math
-import urllib.request
-import json
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
 import httpx
-import yfinance as yf
 from app.supabase_client import get_supabase
 
 logger = logging.getLogger(__name__)
@@ -21,6 +18,7 @@ _MEMORY_CACHE_TIME: dict = {}
 _CACHE_TTL_SECONDS = 60.0  # RAM cache TTL
 
 _refresh_lock = threading.Lock()
+_cache_lock = threading.Lock()
 _last_refresh_started = 0.0
 
 
@@ -38,34 +36,11 @@ def _trigger_background_refresh():
 
 def _get_default_summary() -> dict:
     """Fast fallback data for cold boots before external refresh completes."""
+    cfg = get_regional_market_config("india")
     return {
-        "indices": [
-            {"name": "Nifty 50", "short": "NIFTY 50", "symbol": "^NSEI", "price": 23767.45, "change": 142.15, "change_pct": 0.60},
-            {"name": "Sensex", "short": "SENSEX", "symbol": "^BSESN", "price": 76059.77, "change": 412.40, "change_pct": 0.55},
-            {"name": "Nifty Bank", "short": "BANK NIFTY", "symbol": "^NSEBANK", "price": 51240.10, "change": 185.30, "change_pct": 0.36},
-        ],
-        "sectors": [
-            {"name": "IT & Tech", "short": "IT", "symbol": "^CNXIT", "price": 38450.20, "change": 420.50, "change_pct": 1.10},
-            {"name": "Banking", "short": "BANKING", "symbol": "^NSEBANK", "price": 51240.10, "change": 185.30, "change_pct": 0.36},
-            {"name": "Pharma", "short": "PHARMA", "symbol": "^CNXPHARMA", "price": 19200.40, "change": 140.20, "change_pct": 0.73},
-            {"name": "Automobile", "short": "AUTO", "symbol": "^CNXAUTO", "price": 22150.80, "change": -110.40, "change_pct": -0.50},
-            {"name": "FMCG", "short": "FMCG", "symbol": "^CNXFMCG", "price": 55400.10, "change": 210.30, "change_pct": 0.38},
-            {"name": "Energy", "short": "ENERGY", "symbol": "^CNXENERGY", "price": 39100.50, "change": 380.10, "change_pct": 0.98},
-            {"name": "Metals", "short": "METAL", "symbol": "^CNXMETAL", "price": 8950.60, "change": 95.40, "change_pct": 1.08},
-            {"name": "Financial Services", "short": "FINANCIAL", "symbol": "^CNXFIN", "price": 23400.20, "change": 115.60, "change_pct": 0.50},
-        ],
-        "stocks": [
-            {"symbol": "RELIANCE.NS", "name": "Reliance Industries", "short": "RELIANCE", "price": 2980.50, "change": 54.20, "change_pct": 1.85},
-            {"symbol": "TCS.NS", "name": "Tata Consultancy Services", "short": "TCS", "price": 3850.20, "change": -46.80, "change_pct": -1.20},
-            {"symbol": "HDFCBANK.NS", "name": "HDFC Bank", "short": "HDFC BANK", "price": 1650.80, "change": 34.00, "change_pct": 2.10},
-            {"symbol": "INFY.NS", "name": "Infosys", "short": "INFOSYS", "price": 1520.40, "change": -14.60, "change_pct": -0.95},
-            {"symbol": "ICICIBANK.NS", "name": "ICICI Bank", "short": "ICICI BANK", "price": 1120.60, "change": 16.00, "change_pct": 1.45},
-            {"symbol": "BHARTIARTL.NS", "name": "Bharti Airtel", "short": "BHARTIARTL", "price": 1420.30, "change": 22.10, "change_pct": 1.58},
-            {"symbol": "SBIN.NS", "name": "State Bank of India", "short": "SBIN", "price": 845.50, "change": 9.40, "change_pct": 1.12},
-            {"symbol": "LT.NS", "name": "Larsen & Toubro", "short": "L&T", "price": 3650.00, "change": 42.50, "change_pct": 1.18},
-            {"symbol": "ITC.NS", "name": "ITC Limited", "short": "ITC", "price": 435.20, "change": -2.10, "change_pct": -0.48},
-            {"symbol": "HINDUNILVR.NS", "name": "Hindustan Unilever", "short": "HINDUNILVR", "price": 2450.60, "change": 18.20, "change_pct": 0.75},
-        ],
+        "indices": cfg["indices"],
+        "sectors": cfg["sectors"],
+        "stocks": cfg["stocks"],
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -280,8 +255,9 @@ def get_market_summary(region: str = "india") -> dict:
     reg = (region or "india").lower().strip()
     cache_key = f"summary_{reg}"
     now = time.time()
-    if cache_key in _MEMORY_CACHE and (now - _MEMORY_CACHE_TIME.get(cache_key, 0) < _CACHE_TTL_SECONDS):
-        return _sanitize_obj(_MEMORY_CACHE[cache_key])
+    with _cache_lock:
+        if cache_key in _MEMORY_CACHE and (now - _MEMORY_CACHE_TIME.get(cache_key, 0) < _CACHE_TTL_SECONDS):
+            return _MEMORY_CACHE[cache_key]
 
     data = None
     needs_refresh = False
@@ -308,11 +284,10 @@ def get_market_summary(region: str = "india") -> dict:
         needs_refresh = True
 
     if data and isinstance(data, dict) and data.get("indices") and len(data["indices"]) > 0:
-        _MEMORY_CACHE[cache_key] = data
-        _MEMORY_CACHE_TIME[cache_key] = now
+        sanitized = _sanitize_obj(data)
     else:
         cfg = get_regional_market_config(reg)
-        data = {
+        sanitized = _sanitize_obj({
             "region": cfg.get("region", reg),
             "currency": cfg.get("currency", "₹"),
             "currency_code": cfg.get("currency_code", "INR"),
@@ -320,15 +295,17 @@ def get_market_summary(region: str = "india") -> dict:
             "sectors": cfg["sectors"],
             "stocks": cfg["stocks"],
             "updated_at": datetime.now(timezone.utc).isoformat(),
-        }
-        _MEMORY_CACHE[cache_key] = data
-        _MEMORY_CACHE_TIME[cache_key] = now
+        })
         needs_refresh = True
+
+    with _cache_lock:
+        _MEMORY_CACHE[cache_key] = sanitized
+        _MEMORY_CACHE_TIME[cache_key] = now
 
     if needs_refresh:
         _trigger_background_refresh()
 
-    return _sanitize_obj(data)
+    return sanitized
 
 
 def get_indices() -> list[dict]:
@@ -404,8 +381,9 @@ def _get_default_top_funds() -> list[dict]:
 def get_top_funds() -> list[dict]:
     """Read cached top funds (RAM -> Supabase -> Fast Fallback). Non-blocking."""
     now = time.time()
-    if "funds" in _MEMORY_CACHE and (now - _MEMORY_CACHE_TIME.get("funds", 0) < _CACHE_TTL_SECONDS):
-        return _MEMORY_CACHE["funds"]
+    with _cache_lock:
+        if "funds" in _MEMORY_CACHE and (now - _MEMORY_CACHE_TIME.get("funds", 0) < _CACHE_TTL_SECONDS):
+            return _MEMORY_CACHE["funds"]
 
     data = None
     needs_refresh = False
@@ -432,18 +410,19 @@ def get_top_funds() -> list[dict]:
         needs_refresh = True
 
     if data and isinstance(data, list) and len(data) >= 50:
-        _MEMORY_CACHE["funds"] = data
-        _MEMORY_CACHE_TIME["funds"] = now
+        sanitized = _sanitize_obj(data)
     else:
-        data = _get_default_top_funds()
-        _MEMORY_CACHE["funds"] = data
-        _MEMORY_CACHE_TIME["funds"] = now
+        sanitized = _get_default_top_funds()
         needs_refresh = True
+
+    with _cache_lock:
+        _MEMORY_CACHE["funds"] = sanitized
+        _MEMORY_CACHE_TIME["funds"] = now
 
     if needs_refresh:
         _trigger_background_refresh()
 
-    return data
+    return sanitized
 
 
 def _get_default_currency_rates() -> dict:
@@ -465,8 +444,9 @@ def _get_default_currency_rates() -> dict:
 def get_currency_rates() -> dict:
     """Read cached currency rates (RAM -> Supabase -> Fast Fallback). Non-blocking."""
     now = time.time()
-    if "currency" in _MEMORY_CACHE and (now - _MEMORY_CACHE_TIME.get("currency", 0) < _CACHE_TTL_SECONDS):
-        return _MEMORY_CACHE["currency"]
+    with _cache_lock:
+        if "currency" in _MEMORY_CACHE and (now - _MEMORY_CACHE_TIME.get("currency", 0) < _CACHE_TTL_SECONDS):
+            return _MEMORY_CACHE["currency"]
 
     data = None
     needs_refresh = False
@@ -493,24 +473,27 @@ def get_currency_rates() -> dict:
         needs_refresh = True
 
     if data and isinstance(data, dict) and data.get("rates") and len(data["rates"]) > 0:
-        _MEMORY_CACHE["currency"] = data
-        _MEMORY_CACHE_TIME["currency"] = now
+        sanitized = _sanitize_obj(data)
     else:
-        data = _get_default_currency_rates()
-        _MEMORY_CACHE["currency"] = data
-        _MEMORY_CACHE_TIME["currency"] = now
+        sanitized = _get_default_currency_rates()
         needs_refresh = True
+
+    with _cache_lock:
+        _MEMORY_CACHE["currency"] = sanitized
+        _MEMORY_CACHE_TIME["currency"] = now
 
     if needs_refresh:
         _trigger_background_refresh()
 
-    return data
+    return sanitized
 
 
-def _fetch_single_fund_nav(fund: dict, client: httpx.Client) -> dict:
-    """Fetch NAV for a single mutual fund with fast retries."""
+def _fetch_single_fund_nav(fund: dict, client: httpx.Client, start_date: str | None = None) -> dict:
+    """Fetch recent NAV entries for a single mutual fund using narrow startDate window."""
+    if start_date is None:
+        start_date = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
     try:
-        url = f"https://api.mfapi.in/mf/{fund['code']}"
+        url = f"https://api.mfapi.in/mf/{fund['code']}?startDate={start_date}"
         resp = client.get(url, timeout=4)
         if resp.status_code == 200:
             mf_data = resp.json()
@@ -539,20 +522,14 @@ def _fetch_single_fund_nav(fund: dict, client: httpx.Client) -> dict:
         "code": fund["code"],
         "name": fund["name"],
         "category": fund["category"],
-        "nav": 100.0,
-        "change": 0.0,
-        "change_pct": 0.0,
+        "nav": fund.get("nav", 100.0),
+        "change": fund.get("change", 0.0),
+        "change_pct": fund.get("change_pct", 0.0),
         "return_1y": fund["return_1y"],
         "return_3y": fund["return_3y"],
         "aum": fund["aum"],
     }
 
-
-def refresh_market_cache():
-    """Background task: Fetch all market data asynchronously and update Supabase & RAM cache."""
-    supabase = get_supabase()
-    now_iso = datetime.now(timezone.utc).isoformat()
-    now_time = time.time()
 
 def _is_valid_num(val) -> bool:
     if val is None:
@@ -564,255 +541,195 @@ def _is_valid_num(val) -> bool:
         return False
 
 
-def fetch_batch_tickers_rest(symbols: list[str]) -> dict[str, dict]:
-    """Fetch real-time quotes in a single batch REST request from Yahoo Finance v7 quote endpoint."""
-    if not symbols:
-        return {}
-    headers = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}
-    symbols_str = ",".join([s for s in symbols if s])
-    url = f"https://query2.finance.yahoo.com/v7/finance/quote?symbols={symbols_str}"
-    results_map = {}
-    try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=3) as resp:
-            if resp.status == 200:
-                data = json.loads(resp.read().decode('utf-8'))
-                quote_resp = data.get('quoteResponse', {})
-                items = quote_resp.get('result', [])
-                for item in items:
-                    sym = item.get('symbol')
-                    price = item.get('regularMarketPrice')
-                    change = item.get('regularMarketChange')
-                    change_pct = item.get('regularMarketChangePercent')
-                    if sym and _is_valid_num(price):
-                        results_map[sym] = {
-                            "price": round(float(price), 2),
-                            "change": round(float(change), 2) if _is_valid_num(change) else 0.0,
-                            "change_pct": round(float(change_pct), 2) if _is_valid_num(change_pct) else 0.0
-                        }
-    except Exception as e:
-        logger.debug(f"Batch ticker fetch failed: {e}")
-    return results_map
+_YAHOO_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+}
 
 
-def fetch_live_ticker_rest(symbol: str) -> dict | None:
-    """Fetch real-time or last close market data directly from Yahoo Finance REST API query2 endpoint."""
-    headers = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}
+def fetch_live_ticker_rest(symbol: str, decimals: int = 2, client: httpx.Client | None = None) -> dict | None:
+    """Fetch real-time or last close market data directly from Yahoo Finance v8 chart endpoint."""
     url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=5d"
     try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            if resp.status == 200:
-                data = json.loads(resp.read().decode('utf-8'))
-                chart = data.get('chart', {})
-                results = chart.get('result', [])
-                if results:
-                    result = results[0]
-                    meta = result.get('meta', {})
-                    price = meta.get('regularMarketPrice')
-                    quote = result.get('indicators', {}).get('quote', [{}])[0]
-                    closes = [c for c in quote.get('close', []) if _is_valid_num(c)]
-                    
-                    if not _is_valid_num(price) and closes:
-                        price = closes[-1]
-                    
-                    prev_close = meta.get('chartPreviousClose') or meta.get('previousClose')
-                    if not _is_valid_num(prev_close) and len(closes) >= 2:
-                        prev_close = closes[-2]
-                    elif not _is_valid_num(prev_close) and closes:
-                        prev_close = closes[-1]
-                        
-                    if _is_valid_num(price):
-                        price = round(float(price), 2)
-                        prev_close = round(float(prev_close), 2) if _is_valid_num(prev_close) else price
-                        change = round(price - prev_close, 2)
-                        change_pct = round((change / prev_close) * 100, 2) if prev_close > 0 else 0.0
-                        return {
-                            "price": price,
-                            "change": change,
-                            "change_pct": change_pct
-                        }
+        if client is not None:
+            resp = client.get(url, headers=_YAHOO_HEADERS, timeout=4.0)
+        else:
+            resp = httpx.get(url, headers=_YAHOO_HEADERS, timeout=4.0)
+
+        if resp.status_code == 200:
+            data = resp.json()
+            results = data.get("chart", {}).get("result", [])
+            if results:
+                result = results[0]
+                meta = result.get("meta", {})
+                price = meta.get("regularMarketPrice")
+                quote = result.get("indicators", {}).get("quote", [{}])[0]
+                closes = [c for c in quote.get("close", []) if _is_valid_num(c)]
+
+                if not _is_valid_num(price) and closes:
+                    price = closes[-1]
+
+                prev_close = meta.get("chartPreviousClose") or meta.get("previousClose")
+                if not _is_valid_num(prev_close) and len(closes) >= 2:
+                    prev_close = closes[-2]
+                elif not _is_valid_num(prev_close) and closes:
+                    prev_close = closes[-1]
+
+                if _is_valid_num(price):
+                    price_val = round(float(price), decimals)
+                    prev_val = round(float(prev_close), decimals) if _is_valid_num(prev_close) else price_val
+                    change = round(price_val - prev_val, decimals)
+                    change_pct = round((change / prev_val) * 100, 2) if prev_val > 0 else 0.0
+                    return {
+                        "price": price_val,
+                        "change": change,
+                        "change_pct": change_pct,
+                    }
     except Exception as e:
         logger.debug(f"Direct REST ticker fetch failed for {symbol}: {e}")
     return None
 
 
 def refresh_market_cache():
-    """Background task to fetch live data for all global market regions concurrently and save to DB."""
-    global _MEMORY_CACHE, _MEMORY_CACHE_TIME
+    """Background task: concurrently fetch deduplicated market tickers, MF NAVs, and FX rates."""
     now_time = time.time()
     now_iso = datetime.now(timezone.utc).isoformat()
     supabase = get_supabase()
 
-    # 1. Global Regional Market Summaries
+    # 1 & 3 Combined: Collect unique symbols across all regions & currency pairs once
+    regions = ["india", "us", "europe", "china", "japan", "arab"]
+    region_configs = {r: get_regional_market_config(r) for r in regions}
+    currency_pairs = [
+        {"symbol": "USDINR=X", "name": "US Dollar", "short": "USD"},
+        {"symbol": "EURINR=X", "name": "Euro", "short": "EUR"},
+        {"symbol": "GBPINR=X", "name": "British Pound", "short": "GBP"},
+        {"symbol": "JPYINR=X", "name": "Japanese Yen", "short": "JPY"},
+        {"symbol": "AEDINR=X", "name": "UAE Dirham", "short": "AED"},
+        {"symbol": "CADINR=X", "name": "Canadian Dollar", "short": "CAD"},
+        {"symbol": "AUDINR=X", "name": "Australian Dollar", "short": "AUD"},
+        {"symbol": "SGDINR=X", "name": "Singapore Dollar", "short": "SGD"},
+    ]
+
+    fx_symbols = {p["symbol"] for p in currency_pairs}
+    unique_symbols: dict[str, int] = {sym: 4 for sym in fx_symbols}
+    for cfg in region_configs.values():
+        for item in cfg["indices"] + cfg["sectors"] + cfg["stocks"]:
+            sym = item.get("symbol")
+            if sym and sym not in unique_symbols:
+                unique_symbols[sym] = 2
+
+    quotes: dict[str, dict] = {}
     try:
-        regions = ["india", "us", "europe", "china", "japan", "arab"]
+        with httpx.Client(timeout=4.0, limits=httpx.Limits(max_connections=20, max_keepalive_connections=12)) as client:
+            def _fetch(pair: tuple[str, int]):
+                sym, dec = pair
+                res = fetch_live_ticker_rest(sym, decimals=dec, client=client)
+                return sym, res
 
-        def refresh_single_region(reg_name: str):
-            try:
-                cfg = get_regional_market_config(reg_name)
-                indices_list = cfg["indices"]
-                sectors_list = cfg["sectors"]
-                stocks_list = cfg["stocks"]
-                all_items = indices_list + sectors_list + stocks_list
+            with ThreadPoolExecutor(max_workers=12) as executor:
+                for sym, res in executor.map(_fetch, unique_symbols.items()):
+                    if res is not None:
+                        quotes[sym] = res
+    except Exception as e:
+        logger.error(f"Failed pooled quote fetch: {e}")
 
-                # Attempt fast bulk ticker quote fetch for all region symbols in 1 HTTP call
-                all_symbols = [item["symbol"] for item in all_items if item.get("symbol")]
-                batch_quotes = fetch_batch_tickers_rest(all_symbols)
+    def _merge_items(items: list[dict]) -> list[dict]:
+        merged = []
+        for item in items:
+            sym = item.get("symbol", "")
+            q = quotes.get(sym)
+            if q:
+                merged.append({
+                    "name": item["name"],
+                    "short": item["short"],
+                    "symbol": sym,
+                    "price": round(q["price"], 2),
+                    "change": round(q["change"], 2),
+                    "change_pct": q["change_pct"],
+                })
+            else:
+                merged.append({
+                    "name": item["name"],
+                    "short": item["short"],
+                    "symbol": sym,
+                    "price": item.get("price", 100.0),
+                    "change": item.get("change", 0.0),
+                    "change_pct": item.get("change_pct", 0.0),
+                })
+        return merged
 
-                def fetch_item_price(item):
-                    symbol = item.get("symbol", "")
-                    
-                    # 1. Check Batch REST response map
-                    if symbol in batch_quotes:
-                        res_data = batch_quotes[symbol]
-                        return {
-                            "name": item["name"],
-                            "short": item["short"],
-                            "symbol": item["symbol"],
-                            "price": res_data["price"],
-                            "change": res_data["change"],
-                            "change_pct": res_data["change_pct"],
-                            "type": "indices" if item in indices_list else ("sectors" if item in sectors_list else "stocks")
-                        }
+    for reg_name, cfg in region_configs.items():
+        try:
+            reg_summary = _sanitize_obj({
+                "region": reg_name,
+                "currency": cfg.get("currency", "₹"),
+                "currency_code": cfg.get("currency_code", "INR"),
+                "indices": _merge_items(cfg["indices"]),
+                "sectors": _merge_items(cfg["sectors"]),
+                "stocks": _merge_items(cfg["stocks"]),
+                "updated_at": now_iso,
+            })
 
-                    # 2. Try Direct REST Chart Endpoint
-                    live_res = fetch_live_ticker_rest(symbol)
-                    if live_res and live_res.get("price") is not None:
-                        return {
-                            "name": item["name"],
-                            "short": item["short"],
-                            "symbol": item["symbol"],
-                            "price": live_res["price"],
-                            "change": live_res["change"],
-                            "change_pct": live_res["change_pct"],
-                            "type": "indices" if item in indices_list else ("sectors" if item in sectors_list else "stocks")
-                        }
-                    
-                    # 3. Fallback to default configured item
-                    return {
-                        "name": item["name"],
-                        "short": item["short"],
-                        "symbol": item["symbol"],
-                        "price": item.get("price", 100.0),
-                        "change": item.get("change", 0.0),
-                        "change_pct": item.get("change_pct", 0.0),
-                        "type": "indices" if item in indices_list else ("sectors" if item in sectors_list else "stocks")
-                    }
-
-                indices_data, sectors_data, stocks_data = [], [], []
-                with ThreadPoolExecutor(max_workers=8) as ex:
-                    f_map = {ex.submit(fetch_item_price, item): item for item in all_items}
-                    for f in as_completed(f_map):
-                        res = f.result()
-                        if res:
-                            t_type = res.pop("type")
-                            if t_type == "indices":
-                                indices_data.append(res)
-                            elif t_type == "sectors":
-                                sectors_data.append(res)
-                            else:
-                                stocks_data.append(res)
-
-                reg_summary = {
-                    "region": reg_name,
-                    "currency": cfg.get("currency", "₹"),
-                    "currency_code": cfg.get("currency_code", "INR"),
-                    "indices": indices_data or cfg["indices"],
-                    "sectors": sectors_data or cfg["sectors"],
-                    "stocks": stocks_data or cfg["stocks"],
-                    "updated_at": now_iso,
-                }
-
-                c_key = f"summary_{reg_name}"
+            c_key = f"summary_{reg_name}"
+            with _cache_lock:
                 _MEMORY_CACHE[c_key] = reg_summary
                 _MEMORY_CACHE_TIME[c_key] = now_time
                 if reg_name == "india":
                     _MEMORY_CACHE["summary"] = reg_summary
                     _MEMORY_CACHE_TIME["summary"] = now_time
 
-                supabase.from_table("market_cache").upsert({
-                    "key": c_key,
-                    "data": reg_summary,
-                    "updated_at": now_iso
-                }).execute()
-            except Exception as ex:
-                logger.error(f"Error refreshing region {reg_name}: {ex}")
+            supabase.from_table("market_cache").upsert({
+                "key": c_key,
+                "data": reg_summary,
+                "updated_at": now_iso,
+            }).execute()
+        except Exception as ex:
+            logger.error(f"Error saving region {reg_name}: {ex}")
 
-        with ThreadPoolExecutor(max_workers=6) as executor:
-            executor.map(refresh_single_region, regions)
-
-        logger.info("Successfully refreshed all global market summaries.")
-    except Exception as e:
-        logger.error(f"Failed to refresh market summaries: {e}")
-
-    # 2. Top Funds Refresh
+    # 2. Top Funds Refresh (narrow 14-day startDate window instead of multi-year history)
     try:
         curated_funds = _get_default_top_funds()
-        funds_result = []
-        with httpx.Client(timeout=5) as client:
+        start_date = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+        with httpx.Client(timeout=5.0, limits=httpx.Limits(max_connections=16, max_keepalive_connections=10)) as client:
             with ThreadPoolExecutor(max_workers=10) as executor:
-                futures = [executor.submit(_fetch_single_fund_nav, fund, client) for fund in curated_funds]
-                funds_result = [f.result() for f in futures if f.result()]
+                funds_result = list(executor.map(lambda f: _fetch_single_fund_nav(f, client, start_date), curated_funds))
 
         if funds_result:
-            _MEMORY_CACHE["funds"] = funds_result
-            _MEMORY_CACHE_TIME["funds"] = now_time
+            with _cache_lock:
+                _MEMORY_CACHE["funds"] = funds_result
+                _MEMORY_CACHE_TIME["funds"] = now_time
             supabase.from_table("market_cache").upsert({
                 "key": "funds",
                 "data": funds_result,
-                "updated_at": now_iso
+                "updated_at": now_iso,
             }).execute()
             logger.info("Successfully refreshed top funds cache.")
     except Exception as e:
         logger.error(f"Failed to refresh top funds: {e}")
 
-    # 3. Currency Rates Refresh
+    # 3. Currency Rates Save
     try:
-        currency_pairs = [
-            {"symbol": "USDINR=X", "name": "US Dollar", "short": "USD"},
-            {"symbol": "EURINR=X", "name": "Euro", "short": "EUR"},
-            {"symbol": "GBPINR=X", "name": "British Pound", "short": "GBP"},
-            {"symbol": "JPYINR=X", "name": "Japanese Yen", "short": "JPY"},
-            {"symbol": "AEDINR=X", "name": "UAE Dirham", "short": "AED"},
-            {"symbol": "CADINR=X", "name": "Canadian Dollar", "short": "CAD"},
-            {"symbol": "AUDINR=X", "name": "Australian Dollar", "short": "AUD"},
-            {"symbol": "SGDINR=X", "name": "Singapore Dollar", "short": "SGD"},
-        ]
-
-        def fetch_currency(pair):
-            try:
-                t = yf.Ticker(pair["symbol"])
-                hist = t.history(period="2d")
-                if not hist.empty:
-                    price = float(hist["Close"].iloc[-1])
-                    prev_close = float(hist["Open"].iloc[-1]) if len(hist) == 1 else float(hist["Close"].iloc[-2])
-                    change = round(price - prev_close, 4)
-                    change_pct = round((change / prev_close) * 100, 2) if prev_close > 0 else 0.0
-                    return {
-                        "symbol": pair["symbol"],
-                        "name": pair["name"],
-                        "short": pair["short"],
-                        "price": round(price, 4),
-                        "change": change,
-                        "change_pct": change_pct
-                    }
-            except Exception as e:
-                logger.error(f"Error fetching currency {pair['symbol']}: {e}")
-            return None
-
-        with ThreadPoolExecutor(max_workers=5) as executor:
-            fetched = list(executor.map(fetch_currency, currency_pairs))
-            valid_results = [r for r in fetched if r is not None]
+        valid_results = []
+        for pair in currency_pairs:
+            q = quotes.get(pair["symbol"])
+            if q:
+                valid_results.append({
+                    "symbol": pair["symbol"],
+                    "name": pair["name"],
+                    "short": pair["short"],
+                    "price": q["price"],
+                    "change": q["change"],
+                    "change_pct": q["change_pct"],
+                })
 
         if valid_results:
             curr_data = {"rates": valid_results, "updated_at": now_iso}
-            _MEMORY_CACHE["currency"] = curr_data
-            _MEMORY_CACHE_TIME["currency"] = now_time
+            with _cache_lock:
+                _MEMORY_CACHE["currency"] = curr_data
+                _MEMORY_CACHE_TIME["currency"] = now_time
             supabase.from_table("market_cache").upsert({
                 "key": "currency",
                 "data": curr_data,
-                "updated_at": now_iso
+                "updated_at": now_iso,
             }).execute()
             logger.info("Successfully refreshed currency rates cache.")
     except Exception as e:

@@ -399,39 +399,6 @@ td {
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* Recharts labels readability adjustments */
-.recharts-cartesian-axis-tick text,
-.recharts-text {
-  fill: var(--muted-foreground) !important;
-  font-family: inherit !important;
-  font-size: 11px !important;
-  font-weight: 400 !important;
-}
-
-.recharts-legend-item-text,
-.tremor-legend-item {
-  color: var(--muted-foreground) !important;
-  font-size: 12px !important;
-}
-
-.recharts-cartesian-grid-horizontal line,
-.recharts-cartesian-grid-vertical line {
-  stroke: var(--border) !important;
-}
-
-/* Tooltip styling inside Tremor / Recharts */
-.tremor-chart-tooltip {
-  background-color: var(--popover) !important;
-  backdrop-filter: blur(12px) !important;
-  border: 1px solid var(--border) !important;
-  color: var(--popover-foreground) !important;
-  border-radius: 8px !important;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12) !important;
-}
-.dark .tremor-chart-tooltip {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
-}
-
 /* Mobile & Touch Utilities */
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);

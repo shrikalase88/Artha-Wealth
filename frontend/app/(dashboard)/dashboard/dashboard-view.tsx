@@ -1,15 +1,12 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import useSWR from "swr";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SectorPerformanceChart } from "@/components/ui/sector-performance-chart";
 import {
   TrendingUp,
@@ -17,8 +14,6 @@ import {
   Search,
   Activity,
   Calculator,
-  Compass,
-  Coins,
   ArrowRightLeft,
   ChevronDown,
   PieChart,
@@ -26,16 +21,28 @@ import {
   Copy,
   ArrowUpRight,
   ArrowDownRight,
-  Globe,
   Layers,
-  ShieldCheck,
-  Sparkles,
 } from "lucide-react";
-import { formatIndianCurrency } from "@/lib/utils";
 import { MarketMoversCard } from "@/components/ui/market-movers-card";
+import {
+  BASE_CURRENCIES,
+  CURRENCY_PAIR_CONFIG,
+  DEFAULT_TOP_FUNDS,
+  MarketRegion,
+  REGIONAL_MARKET_CONFIGS,
+} from "@/lib/market-config";
 import { toast } from "sonner";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+const SipCalculatorPanel = dynamic(
+  () => import("@/components/sip-calculator-panel").then((m) => m.SipCalculatorPanel),
+  { ssr: false }
+);
+
+const rawBackend = (process.env.NEXT_PUBLIC_BACKEND_URL || "").trim().replace(/\/+$/, "");
+const BACKEND_URL =
+  rawBackend && !rawBackend.includes("localhost") && !rawBackend.includes("127.0.0.1")
+    ? rawBackend
+    : "";
 
 export function DashboardView() {
   const router = useRouter();
@@ -66,75 +73,7 @@ export function DashboardView() {
   }, []);
 
   const [fundFilterCategory, setFundFilterCategory] = useState<string>("all");
-  const [selectedMarketRegion, setSelectedMarketRegion] = useState<"india" | "us" | "europe" | "china" | "japan" | "arab">("india");
-
-  // SIP Growth Engine States
-  const [sipMonthly, setSipMonthly] = useState<number>(10000);
-  const [sipReturn, setSipReturn] = useState<number>(14);
-  const [sipYears, setSipYears] = useState<number>(15);
-  const [sipMode, setSipMode] = useState<"sip" | "lumpsum">("sip");
-
-  const sipCalculation = useMemo(() => {
-    const P = sipMonthly;
-    const r = sipReturn / 100;
-    const years = sipYears;
-
-    if (sipMode === "sip") {
-      const i = r / 12;
-      const n = years * 12;
-      const totalInvested = P * n;
-      const maturityValue = i > 0 ? P * (((Math.pow(1 + i, n) - 1) / i) * (1 + i)) : totalInvested;
-      const wealthGained = maturityValue - totalInvested;
-      return {
-        totalInvested: Math.round(totalInvested),
-        wealthGained: Math.round(wealthGained),
-        maturityValue: Math.round(maturityValue),
-      };
-    } else {
-      const totalInvested = P;
-      const maturityValue = P * Math.pow(1 + r, years);
-      const wealthGained = maturityValue - totalInvested;
-      return {
-        totalInvested: Math.round(totalInvested),
-        wealthGained: Math.round(wealthGained),
-        maturityValue: Math.round(maturityValue),
-      };
-    }
-  }, [sipMonthly, sipReturn, sipYears, sipMode]);
-
-  // Year-by-year compounding projections table
-  const sipProjections = useMemo(() => {
-    const list = [];
-    const step = sipYears <= 5 ? 1 : sipYears <= 15 ? 2 : 5;
-    const r = sipReturn / 100;
-    const i = r / 12;
-
-    for (let y = 1; y <= sipYears; y++) {
-      if (y === 1 || y === sipYears || y % step === 0) {
-        if (sipMode === "sip") {
-          const n = y * 12;
-          const invested = sipMonthly * n;
-          const maturity = i > 0 ? sipMonthly * (((Math.pow(1 + i, n) - 1) / i) * (1 + i)) : invested;
-          list.push({
-            year: y,
-            invested: Math.round(invested),
-            wealthGained: Math.round(maturity - invested),
-            maturity: Math.round(maturity),
-          });
-        } else {
-          const invested = sipMonthly;
-          const maturity = invested * Math.pow(1 + r, y);
-          list.push({
-            year: y,
-            invested: Math.round(invested),
-            wealthGained: Math.round(maturity - invested),
-            maturity: Math.round(maturity),
-          });
-        }
-      }
-    }
-    return list;
-  }, [sipMonthly, sipReturn, sipYears, sipMode]);
+  const [selectedMarketRegion, setSelectedMarketRegion] = useState<MarketRegion>("india");
 
   // Detect user's preferred or timezone location to set regional market ticker & default currency
   useEffect(() => {
@@ -172,144 +111,47 @@ export function DashboardView() {
     }
   }, []);
 
-  // Resilient live market details fetcher with instant fallback data on network failure
-  const DEFAULT_FALLBACK_SUMMARY = {
-    indices: [
-      { name: "Nifty 50", short: "NIFTY 50", symbol: "^NSEI", price: 23767.45, change: 142.15, change_pct: 0.60 },
-      { name: "Sensex", short: "SENSEX", symbol: "^BSESN", price: 76059.77, change: 412.40, change_pct: 0.55 },
-      { name: "Nifty Bank", short: "BANK NIFTY", symbol: "^NSEBANK", price: 51240.10, change: 185.30, change_pct: 0.36 },
-    ],
-    sectors: [
-      { name: "IT & Tech", short: "IT", symbol: "^CNXIT", price: 38450.20, change: 420.50, change_pct: 1.10 },
-      { name: "Banking", short: "BANKING", symbol: "^NSEBANK", price: 51240.10, change: 185.30, change_pct: 0.36 },
-      { name: "Pharma", short: "PHARMA", symbol: "^CNXPHARMA", price: 19200.40, change: 140.20, change_pct: 0.73 },
-      { name: "Automobile", short: "AUTO", symbol: "^CNXAUTO", price: 22150.80, change: -110.40, change_pct: -0.50 },
-      { name: "FMCG", short: "FMCG", symbol: "^CNXFMCG", price: 55400.10, change: 210.30, change_pct: 0.38 },
-      { name: "Energy", short: "ENERGY", symbol: "^CNXENERGY", price: 39100.50, change: 380.10, change_pct: 0.98 },
-    ],
-    stocks: [
-      { symbol: "RELIANCE.NS", name: "Reliance Industries", short: "RELIANCE", price: 2980.50, change: 54.20, change_pct: 1.85 },
-      { symbol: "TCS.NS", name: "Tata Consultancy Services", short: "TCS", price: 3850.20, change: -46.80, change_pct: -1.20 },
-      { symbol: "HDFCBANK.NS", name: "HDFC Bank", short: "HDFC BANK", price: 1650.80, change: 34.00, change_pct: 2.10 },
-      { symbol: "INFY.NS", name: "Infosys", short: "INFOSYS", price: 1520.40, change: -14.60, change_pct: -0.95 },
-      { symbol: "ICICIBANK.NS", name: "ICICI Bank", short: "ICICI BANK", price: 1120.60, change: 16.00, change_pct: 1.45 },
-      { symbol: "BHARTIARTL.NS", name: "Bharti Airtel", short: "BHARTIARTL", price: 1420.30, change: 22.10, change_pct: 1.58 },
-      { symbol: "SBIN.NS", name: "State Bank of India", short: "SBIN", price: 845.50, change: 9.40, change_pct: 1.12 },
-      { symbol: "LT.NS", name: "Larsen & Toubro", short: "L&T", price: 3650.00, change: 42.50, change_pct: 1.18 },
-    ]
-  };
+  // Resilient live market details fetcher using shared fallback configs
+  const fallbackSummary = REGIONAL_MARKET_CONFIGS[selectedMarketRegion];
 
   const fetcher = async (url: string) => {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } catch (err) {
-      if (url.includes("/summary")) return DEFAULT_FALLBACK_SUMMARY;
-      if (url.includes("/currency")) return { rates: [
-        { symbol: "USDINR=X", name: "US Dollar", short: "USD", price: 83.75, change: 0.08, change_pct: 0.10 },
-        { symbol: "EURINR=X", name: "Euro", short: "EUR", price: 91.20, change: -0.15, change_pct: -0.16 },
-        { symbol: "GBPINR=X", name: "British Pound", short: "GBP", price: 108.45, change: 0.22, change_pct: 0.20 },
-      ] };
-      if (url.includes("/top-funds")) return [
-        { code: "122639", name: "Parag Parikh Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 72.45, change: 0.85, change_pct: 1.18, return_1y: 24.5, return_3y: 21.2, aum: "62,500 Cr" },
-        { code: "119062", name: "HDFC Mid-Cap Opportunities Fund - Direct Growth", category: "Mid Cap", nav: 168.20, change: 2.10, change_pct: 1.26, return_1y: 31.2, return_3y: 24.8, aum: "60,200 Cr" },
-        { code: "118778", name: "Nippon India Small Cap Fund - Direct Growth", category: "Small Cap", nav: 184.50, change: 2.80, change_pct: 1.54, return_1y: 38.6, return_3y: 28.5, aum: "46,300 Cr" },
-        { code: "120847", name: "Quant Active Fund - Direct Growth", category: "Multi Cap", nav: 690.10, change: 7.50, change_pct: 1.10, return_1y: 29.8, return_3y: 25.1, aum: "9,800 Cr" },
-        { code: "119775", name: "SBI Bluechip Fund - Direct Growth", category: "Large Cap", nav: 94.30, change: 0.65, change_pct: 0.69, return_1y: 18.2, return_3y: 16.5, aum: "43,800 Cr" },
-        { code: "120503", name: "Axis ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 102.15, change: 0.80, change_pct: 0.79, return_1y: 16.5, return_3y: 13.2, aum: "34,100 Cr" },
-        { code: "148918", name: "SBI Contra Fund - Direct Growth", category: "Contra Equity", nav: 365.40, change: 4.20, change_pct: 1.16, return_1y: 27.4, return_3y: 22.8, aum: "29,400 Cr" },
-        { code: "118465", name: "Mirae Asset Large Cap Fund - Direct Growth", category: "Large Cap", nav: 115.80, change: 0.90, change_pct: 0.78, return_1y: 19.5, return_3y: 17.2, aum: "38,200 Cr" },
-        { code: "120286", name: "ICICI Prudential Bluechip Fund - Direct Growth", category: "Large Cap", nav: 112.40, change: 0.95, change_pct: 0.85, return_1y: 21.4, return_3y: 18.1, aum: "42,100 Cr" },
-        { code: "119819", name: "Kotak Emerging Equity Fund - Direct Growth", category: "Mid Cap", nav: 138.60, change: 1.40, change_pct: 1.02, return_1y: 25.6, return_3y: 20.4, aum: "37,600 Cr" },
-        { code: "125199", name: "Quant Small Cap Fund - Direct Growth", category: "Small Cap", nav: 245.80, change: 4.10, change_pct: 1.70, return_1y: 42.1, return_3y: 32.4, aum: "17,200 Cr" },
-        { code: "144848", name: "Tata Small Cap Fund - Direct Growth", category: "Small Cap", nav: 38.40, change: 0.55, change_pct: 1.45, return_1y: 35.2, return_3y: 26.8, aum: "6,100 Cr" },
-        { code: "119058", name: "HDFC Index S&P BSE Sensex Fund - Direct Growth", category: "Index Fund", nav: 680.10, change: 4.20, change_pct: 0.62, return_1y: 20.8, return_3y: 15.2, aum: "4,900 Cr" },
-        { code: "120716", name: "UTI Nifty 50 Index Fund - Direct Growth", category: "Index Fund", nav: 162.50, change: 1.05, change_pct: 0.65, return_1y: 21.1, return_3y: 15.4, aum: "16,200 Cr" },
-        { code: "120245", name: "ICICI Prudential Technology Fund - Direct Growth", category: "Sectoral Tech", nav: 195.40, change: 2.10, change_pct: 1.08, return_1y: 14.8, return_3y: 12.1, aum: "11,200 Cr" },
-        { code: "119702", name: "SBI Magnum Constant Maturity Fund - Direct Growth", category: "Debt G-Sec", nav: 58.20, change: 0.12, change_pct: 0.21, return_1y: 7.8, return_3y: 6.5, aum: "1,400 Cr" },
-        { code: "119020", name: "HDFC Corporate Bond Fund - Direct Growth", category: "Debt Corporate", nav: 28.90, change: 0.05, change_pct: 0.17, return_1y: 7.2, return_3y: 6.1, aum: "28,300 Cr" },
-        { code: "118712", name: "Nippon India Liquid Fund - Direct Growth", category: "Debt Liquid", nav: 5680.10, change: 1.02, change_pct: 0.02, return_1y: 6.8, return_3y: 5.9, aum: "32,400 Cr" },
-        { code: "145554", name: "Motilal Oswal Nasdaq 100 FOF - Direct Growth", category: "International", nav: 34.50, change: 0.45, change_pct: 1.32, return_1y: 28.6, return_3y: 18.5, aum: "4,200 Cr" },
-        { code: "124559", name: "Edelweiss Arbitrage Fund - Direct Growth", category: "Arbitrage", nav: 18.40, change: 0.03, change_pct: 0.16, return_1y: 7.5, return_3y: 6.2, aum: "11,800 Cr" },
-        { code: "118544", name: "Bandhan Sterling Value Fund - Direct Growth", category: "Value Equity", nav: 142.10, change: 1.80, change_pct: 1.28, return_1y: 28.1, return_3y: 23.4, aum: "8,400 Cr" },
-        { code: "118949", name: "DSP Top 100 Equity Fund - Direct Growth", category: "Large Cap", nav: 385.20, change: 3.10, change_pct: 0.81, return_1y: 17.8, return_3y: 14.9, aum: "3,400 Cr" },
-        { code: "120042", name: "Invesco India Contra Fund - Direct Growth", category: "Contra Equity", nav: 124.60, change: 1.45, change_pct: 1.18, return_1y: 26.5, return_3y: 21.8, aum: "14,900 Cr" },
-        { code: "118228", name: "Franklin India Prima Fund - Direct Growth", category: "Mid Cap", nav: 2150.40, change: 24.50, change_pct: 1.15, return_1y: 24.1, return_3y: 19.8, aum: "9,800 Cr" },
-        { code: "119551", name: "Aditya Birla Frontline Equity Fund - Direct Growth", category: "Large Cap", nav: 420.80, change: 3.40, change_pct: 0.81, return_1y: 18.9, return_3y: 15.6, aum: "24,800 Cr" },
-        { code: "119842", name: "HDFC Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 1785.40, change: 18.20, change_pct: 1.03, return_1y: 32.5, return_3y: 25.4, aum: "58,400 Cr" },
-        { code: "118989", name: "JM Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 112.50, change: 1.85, change_pct: 1.67, return_1y: 48.2, return_3y: 34.1, aum: "3,800 Cr" },
-        { code: "120377", name: "ICICI Prudential Multi-Asset Fund - Direct Growth", category: "Multi Asset", nav: 640.20, change: 6.80, change_pct: 1.07, return_1y: 28.9, return_3y: 22.6, aum: "41,200 Cr" },
-        { code: "147942", name: "Kotak Multi Cap Fund - Direct Growth", category: "Multi Cap", nav: 18.90, change: 0.22, change_pct: 1.18, return_1y: 33.4, return_3y: 24.1, aum: "12,400 Cr" },
-        { code: "120743", name: "UTI Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 312.40, change: 2.80, change_pct: 0.90, return_1y: 19.8, return_3y: 14.5, aum: "25,100 Cr" },
-        { code: "141209", name: "Nippon India Multi Cap Fund - Direct Growth", category: "Multi Cap", nav: 265.80, change: 3.40, change_pct: 1.30, return_1y: 36.2, return_3y: 27.8, aum: "31,800 Cr" },
-        { code: "119017", name: "HDFC Top 100 Fund - Direct Growth", category: "Large Cap", nav: 1145.20, change: 10.50, change_pct: 0.93, return_1y: 22.4, return_3y: 18.2, aum: "33,500 Cr" },
-        { code: "118776", name: "Nippon India Large Cap Fund - Direct Growth", category: "Large Cap", nav: 86.40, change: 0.85, change_pct: 1.00, return_1y: 26.8, return_3y: 20.1, aum: "28,900 Cr" },
-        { code: "119807", name: "Kotak Bluechip Fund - Direct Growth", category: "Large Cap", nav: 520.10, change: 4.10, change_pct: 0.80, return_1y: 20.4, return_3y: 16.8, aum: "7,800 Cr" },
-        { code: "120584", name: "Canara Robeco Bluechip Equity Fund - Direct Growth", category: "Large Cap", nav: 58.90, change: 0.45, change_pct: 0.77, return_1y: 19.1, return_3y: 15.8, aum: "12,300 Cr" },
-        { code: "120849", name: "Quant Mid Cap Fund - Direct Growth", category: "Mid Cap", nav: 224.50, change: 3.80, change_pct: 1.72, return_1y: 44.2, return_3y: 31.5, aum: "10,100 Cr" },
-        { code: "120468", name: "Motilal Oswal Midcap Fund - Direct Growth", category: "Mid Cap", nav: 118.60, change: 1.90, change_pct: 1.63, return_1y: 52.4, return_3y: 35.8, aum: "14,800 Cr" },
-        { code: "118667", name: "Nippon India Growth Fund - Direct Growth", category: "Mid Cap", nav: 3680.10, change: 45.20, change_pct: 1.24, return_1y: 34.6, return_3y: 26.2, aum: "27,400 Cr" },
-        { code: "119797", name: "SBI Magnum Midcap Fund - Direct Growth", category: "Mid Cap", nav: 218.40, change: 2.60, change_pct: 1.21, return_1y: 29.5, return_3y: 23.1, aum: "18,200 Cr" },
-        { code: "118475", name: "Mirae Asset Midcap Fund - Direct Growth", category: "Mid Cap", nav: 42.10, change: 0.52, change_pct: 1.25, return_1y: 31.8, return_3y: 23.9, aum: "15,600 Cr" },
-        { code: "120712", name: "HDFC Small Cap Fund - Direct Growth", category: "Small Cap", nav: 142.80, change: 1.95, change_pct: 1.38, return_1y: 33.8, return_3y: 27.2, aum: "31,400 Cr" },
-        { code: "120594", name: "Canara Robeco Small Cap Fund - Direct Growth", category: "Small Cap", nav: 39.10, change: 0.52, change_pct: 1.35, return_1y: 30.5, return_3y: 24.1, aum: "10,800 Cr" },
-        { code: "119787", name: "SBI Small Cap Fund - Direct Growth", category: "Small Cap", nav: 178.60, change: 2.10, change_pct: 1.19, return_1y: 26.2, return_3y: 22.4, aum: "28,900 Cr" },
-        { code: "118979", name: "DSP Small Cap Fund - Direct Growth", category: "Small Cap", nav: 182.40, change: 2.45, change_pct: 1.36, return_1y: 32.1, return_3y: 25.6, aum: "14,200 Cr" },
-        { code: "120281", name: "ICICI Prudential Smallcap Fund - Direct Growth", category: "Small Cap", nav: 88.50, change: 1.20, change_pct: 1.37, return_1y: 34.2, return_3y: 26.9, aum: "8,900 Cr" },
-        { code: "149639", name: "Navi Nifty 50 Index Fund - Direct Growth", category: "Index Fund", nav: 16.80, change: 0.11, change_pct: 0.66, return_1y: 21.2, return_3y: 15.5, aum: "1,800 Cr" },
-        { code: "149174", name: "ICICI Prudential Nifty Next 50 Index Fund - Direct Growth", category: "Index Fund", nav: 52.40, change: 0.48, change_pct: 0.92, return_1y: 35.8, return_3y: 22.1, aum: "4,500 Cr" },
-        { code: "147721", name: "Motilal Oswal Nifty Midcap 150 Index Fund - Direct Growth", category: "Index Fund", nav: 36.80, change: 0.45, change_pct: 1.24, return_1y: 42.8, return_3y: 28.4, aum: "1,200 Cr" },
-        { code: "148630", name: "UTI Nifty Next 50 Index Fund - Direct Growth", category: "Index Fund", nav: 28.50, change: 0.26, change_pct: 0.92, return_1y: 35.6, return_3y: 22.0, aum: "3,400 Cr" },
-        { code: "119060", name: "HDFC ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 1280.40, change: 14.50, change_pct: 1.15, return_1y: 31.8, return_3y: 23.5, aum: "14,800 Cr" },
-        { code: "118765", name: "Nippon India ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 138.20, change: 1.65, change_pct: 1.21, return_1y: 28.5, return_3y: 21.4, aum: "15,200 Cr" },
-        { code: "119777", name: "SBI Long Term Equity Fund (ELSS) - Direct Growth", category: "ELSS (Tax Saver)", nav: 385.60, change: 4.50, change_pct: 1.18, return_1y: 34.2, return_3y: 25.8, aum: "23,900 Cr" },
-        { code: "120853", name: "Quant ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 420.10, change: 6.50, change_pct: 1.57, return_1y: 38.6, return_3y: 29.4, aum: "10,400 Cr" },
-        { code: "118467", name: "Mirae Asset ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 48.90, change: 0.45, change_pct: 0.93, return_1y: 22.5, return_3y: 17.8, aum: "21,800 Cr" },
-        { code: "120300", name: "ICICI Prudential Value Discovery Fund - Direct Growth", category: "Value Equity", nav: 412.50, change: 4.80, change_pct: 1.18, return_1y: 32.4, return_3y: 26.5, aum: "44,100 Cr" },
-        { code: "119800", name: "Kotak Debt Hybrid Fund - Direct Growth", category: "Debt Hybrid", nav: 54.20, change: 0.22, change_pct: 0.41, return_1y: 13.8, return_3y: 11.2, aum: "2,800 Cr" },
-        { code: "120844", name: "Quant Healthcare Fund - Direct Growth", category: "Sectoral Pharma", nav: 16.80, change: 0.18, "change_pct": 1.08, return_1y: 36.4, return_3y: 24.5, aum: "2,100 Cr" },
-      ];
-      return null;
-    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
   };
 
   const swrFastOptions = {
     revalidateOnFocus: false,
-    revalidateIfStale: false,
+    revalidateOnMount: true,
+    revalidateIfStale: true,
     dedupingInterval: 15000,
-    keepPreviousData: true,
   };
 
   const { data: marketSummary, error: marketSummaryError } = useSWR(
     `${BACKEND_URL}/api/v1/market/summary?region=${selectedMarketRegion}`,
     fetcher,
-    { refreshInterval: 30000, ...swrFastOptions }
+    { refreshInterval: 30000, fallbackData: fallbackSummary, ...swrFastOptions }
   );
 
   const { data: currencyRates } = useSWR(
-    `${BACKEND_URL}/api/v1/market/currency`,
+    activeTab === "currency" ? `${BACKEND_URL}/api/v1/market/currency` : null,
     fetcher,
-    { refreshInterval: 60000, ...swrFastOptions }
+    { refreshInterval: 60000, fallbackData: { rates: CURRENCY_PAIR_CONFIG }, ...swrFastOptions }
   );
 
   const { data: topFundsData, isLoading: fundsLoading } = useSWR(
-    `${BACKEND_URL}/api/v1/market/top-funds`,
+    activeTab === "funds" ? `${BACKEND_URL}/api/v1/market/top-funds` : null,
     fetcher,
-    { refreshInterval: 120000, ...swrFastOptions }
+    { refreshInterval: 120000, fallbackData: DEFAULT_TOP_FUNDS, ...swrFastOptions }
   );
 
-  const topFunds = topFundsData || [];
-  const marketError = !!marketSummaryError;
+  const topFunds = topFundsData || DEFAULT_TOP_FUNDS;
+  const marketError = !!marketSummaryError && !marketSummary;
 
-  // Compute comprehensive API loading state for Splash Screen
-  const isInitialDataLoading = (!marketSummary && !marketSummaryError) || (!currencyRates) || (fundsLoading && !topFundsData);
-
+  // Dismiss splash immediately after mount since fallbackData renders instant UI without blocking
   useEffect(() => {
-    if (!isInitialDataLoading) {
-      window.dispatchEvent(new CustomEvent("artha:dashboard-ready"));
-    }
-  }, [isInitialDataLoading]);
+    window.dispatchEvent(new CustomEvent("artha:dashboard-ready"));
+  }, []);
 
   const [currencyAmount, setCurrencyAmount] = useState<string>("1");
   const [baseCurrency, setBaseCurrency] = useState<string>("USD");
@@ -359,7 +201,7 @@ export function DashboardView() {
                 className="animate-marquee flex items-center gap-8 py-2.5 select-none hover:[animation-play-state:paused] cursor-pointer"
                 style={{ animation: "marquee-slide 30s linear infinite" }}
               >
-                {Array(4).fill(liveIndices).flat().map((idx: any, index: number) => {
+                {Array(2).fill(liveIndices).flat().map((idx: any, index: number) => {
                   const change = idx.change ?? 0;
                   const positive = change >= 0;
                   const Icon = positive ? TrendingUp : TrendingDown;
@@ -425,295 +267,7 @@ export function DashboardView() {
           </div>
         </div>
         {/* -------------------- TAB: SIP & INVESTMENT GROWTH CALCULATOR -------------------- */}
-        {activeTab === "sip" && (
-          <div className="space-y-6 animate-fade-in-up">
-            {/* Header / Mode Switcher */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-white/[0.08] rounded-2xl p-4 sm:p-5 backdrop-blur-xl shadow-xs dark:shadow-xl">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                    <Calculator className="h-5 w-5 stroke-[1.8]" />
-                  </div>
-                  SIP & Wealth Growth Engine
-                </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-xl">
-                  Simulate systematic compounding growth, calculate future maturity values, and analyze returns over customizable horizons.
-                </p>
-              </div>
-
-              {/* Mode Switcher Pill */}
-              <div className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/[0.08] self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => setSipMode("sip")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-95 ${
-                    sipMode === "sip"
-                      ? "bg-white dark:bg-white/[0.1] text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/20 shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                  }`}
-                >
-                  Monthly SIP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSipMode("lumpsum")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-95 ${
-                    sipMode === "lumpsum"
-                      ? "bg-white dark:bg-white/[0.1] text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/20 shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                  }`}
-                >
-                  One-Time Lump Sum
-                </button>
-              </div>
-            </div>
-
-            {/* Main Interactive Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left Column: Sliders */}
-              <div className="lg:col-span-5 space-y-6">
-                <Card className="border-zinc-200 dark:border-[#27272a] bg-white dark:bg-zinc-950/80 backdrop-blur-xl shadow-xs dark:shadow-xl p-5 sm:p-6 space-y-6">
-                  {/* Slider 1: Monthly / Lumpsum Amount */}
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-zinc-700 dark:text-zinc-300 font-medium">
-                        {sipMode === "sip" ? "Monthly Investment" : "Lump Sum Investment"}
-                      </span>
-                      <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-base">
-                        ₹{sipMonthly.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={sipMode === "sip" ? 500 : 5000}
-                      max={sipMode === "sip" ? 100000 : 1000000}
-                      step={sipMode === "sip" ? 500 : 5000}
-                      value={sipMonthly}
-                      onChange={(e) => setSipMonthly(Number(e.target.value))}
-                      className="w-full h-2 bg-zinc-200 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-emerald-500 hover:accent-emerald-400 transition-all"
-                    />
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {(sipMode === "sip" ? [2500, 5000, 10000, 25000, 50000] : [25000, 50000, 100000, 250000, 500000]).map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => setSipMonthly(amt)}
-                          className={`text-[10px] px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer ${
-                            sipMonthly === amt
-                              ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/40 font-bold"
-                              : "bg-zinc-100 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-zinc-200 dark:border-zinc-800"
-                          }`}
-                        >
-                          ₹{amt.toLocaleString("en-IN")}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Slider 2: Expected Return Rate */}
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-zinc-700 dark:text-zinc-300 font-medium">Expected Return Rate (p.a.)</span>
-                      <span className="font-mono font-extrabold text-blue-600 dark:text-blue-400 text-base">
-                        {sipReturn}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={4}
-                      max={30}
-                      step={0.5}
-                      value={sipReturn}
-                      onChange={(e) => setSipReturn(Number(e.target.value))}
-                      className="w-full h-2 bg-zinc-200 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600 dark:accent-blue-500 transition-all"
-                    />
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {[
-                        { r: 8, label: "8% (Debt/FD)" },
-                        { r: 12, label: "12% (Index/Large)" },
-                        { r: 15, label: "15% (Flexi Cap)" },
-                        { r: 18, label: "18% (Mid/Small)" },
-                      ].map((item) => (
-                        <button
-                          key={item.r}
-                          type="button"
-                          onClick={() => setSipReturn(item.r)}
-                          className={`text-[10px] px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer ${
-                            sipReturn === item.r
-                              ? "bg-blue-500/20 text-blue-700 dark:text-blue-400 border-blue-500/40 font-bold"
-                              : "bg-zinc-100 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-zinc-200 dark:border-zinc-800"
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Slider 3: Time Horizon */}
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-zinc-700 dark:text-zinc-300 font-medium">Time Horizon (Years)</span>
-                      <span className="font-mono font-extrabold text-purple-600 dark:text-purple-400 text-base">
-                        {sipYears} {sipYears === 1 ? "Year" : "Years"}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={1}
-                      max={35}
-                      step={1}
-                      value={sipYears}
-                      onChange={(e) => setSipYears(Number(e.target.value))}
-                      className="w-full h-2 bg-zinc-200 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-purple-600 dark:accent-purple-500 transition-all"
-                    />
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {[3, 5, 10, 15, 20, 25, 30].map((y) => (
-                        <button
-                          key={y}
-                          type="button"
-                          onClick={() => setSipYears(y)}
-                          className={`text-[10px] px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer ${
-                            sipYears === y
-                              ? "bg-purple-500/20 text-purple-700 dark:text-purple-400 border-purple-500/40 font-bold"
-                              : "bg-zinc-100 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-zinc-200 dark:border-zinc-800"
-                          }`}
-                        >
-                          {y}Y
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </Card>
-              </div>
-
-              {/* Right Column: Outcomes, Split & Milestones */}
-              <div className="lg:col-span-7 space-y-6">
-                {/* 3 Metrics Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-white/[0.08] shadow-xs dark:shadow-lg">
-                    <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Total Invested</p>
-                    <p className="text-xl sm:text-2xl font-mono font-bold text-zinc-900 dark:text-white mt-1">
-                      ₹{sipCalculation.totalInvested.toLocaleString("en-IN")}
-                    </p>
-                    <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1">Principal contribution</p>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-white/[0.08] shadow-xs dark:shadow-lg">
-                    <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Wealth Gained</p>
-                    <p className="text-xl sm:text-2xl font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                      +₹{sipCalculation.wealthGained.toLocaleString("en-IN")}
-                    </p>
-                    <p className="text-[10px] text-emerald-600/80 dark:text-emerald-500/80 mt-1 font-mono">
-                      {(sipCalculation.maturityValue / (sipCalculation.totalInvested || 1)).toFixed(1)}x Multiple
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/[0.12] shadow-xs dark:shadow-lg">
-                    <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Maturity Value</p>
-                    <p className="text-xl sm:text-2xl font-mono font-bold text-blue-600 dark:text-white mt-1">
-                      ₹{sipCalculation.maturityValue.toLocaleString("en-IN")}
-                    </p>
-                    <p className="text-[10px] text-zinc-400 mt-1">Estimated total corpus</p>
-                  </div>
-                </div>
-
-                {/* Visual Ratio & Milestones */}
-                <Card className="border-zinc-200 dark:border-[#27272a] bg-white dark:bg-zinc-950/80 backdrop-blur-xl shadow-xs dark:shadow-xl p-5 sm:p-6 space-y-5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                      <PieChart className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                      Wealth Compounding Breakdown
-                    </h3>
-                    <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                      Profit Share: {Math.round((sipCalculation.wealthGained / (sipCalculation.maturityValue || 1)) * 100)}%
-                    </span>
-                  </div>
-
-                  {/* Horizontal visual split bar */}
-                  <div className="space-y-2">
-                    <div className="h-3.5 w-full rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex overflow-hidden p-0.5">
-                      <div
-                        className="h-full bg-zinc-400 dark:bg-zinc-600 rounded-l-full transition-all duration-300"
-                        style={{
-                          width: `${Math.max(5, Math.min(95, Math.round((sipCalculation.totalInvested / (sipCalculation.maturityValue || 1)) * 100)))}%`,
-                        }}
-                      />
-                      <div
-                        className="h-full bg-gradient-to-r from-blue-500 to-emerald-400 rounded-r-full transition-all duration-300 flex-1"
-                      />
-                    </div>
-                    <div className="flex justify-between text-[11px] text-zinc-600 dark:text-zinc-400 font-mono">
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-zinc-400 dark:bg-zinc-600" />
-                        Invested: ₹{sipCalculation.totalInvested.toLocaleString("en-IN")}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                        Profit: ₹{sipCalculation.wealthGained.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Smart Milestones Roadmap */}
-                  <div className="pt-3 border-t border-zinc-100 dark:border-zinc-900 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {[
-                      { yr: Math.min(sipYears, 3), label: "Short Term" },
-                      { yr: Math.min(sipYears, 5), label: "Medium Term" },
-                      { yr: Math.min(sipYears, 10), label: "Long Term" },
-                      { yr: sipYears, label: "Target Goal" },
-                    ].map((m, idx) => {
-                      const proj = sipProjections.find((p) => p.year === m.yr) || sipProjections[sipProjections.length - 1];
-                      return (
-                        <div key={idx} className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800/60">
-                          <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium">{m.label} ({m.yr}Y)</p>
-                          <p className="text-xs sm:text-sm font-bold font-mono text-zinc-900 dark:text-white mt-0.5 truncate">
-                            ₹{proj?.maturity.toLocaleString("en-IN") || "—"}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </Card>
-
-                {/* Year-by-Year Growth Projections Table */}
-                <Card className="border-zinc-200 dark:border-[#27272a] bg-white dark:bg-zinc-950/80 backdrop-blur-xl shadow-xs dark:shadow-xl overflow-hidden">
-                  <div className="p-4 sm:p-5 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                      <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                      Growth Schedule & Compounding Timeline
-                    </h3>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-                      {sipMode === "sip" ? `₹${sipMonthly.toLocaleString("en-IN")}/mo` : `₹${sipMonthly.toLocaleString("en-IN")} Lumpsum`} @ {sipReturn}% p.a.
-                    </span>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-zinc-100 dark:border-zinc-800/80 text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-900/40 text-[11px] font-semibold">
-                          <th className="py-2.5 px-4">Timeline</th>
-                          <th className="py-2.5 px-4 text-right">Invested</th>
-                          <th className="py-2.5 px-4 text-right">Interest / Gains</th>
-                          <th className="py-2.5 px-4 text-right">Total Corpus</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50 font-mono">
-                        {sipProjections.map((p) => (
-                          <tr key={p.year} className="hover:bg-zinc-50 dark:hover:bg-zinc-900/40 transition-colors">
-                            <td className="py-2.5 px-4 text-zinc-800 dark:text-zinc-300 font-sans font-medium">Year {p.year}</td>
-                            <td className="py-2.5 px-4 text-right text-zinc-600 dark:text-zinc-400">₹{p.invested.toLocaleString("en-IN")}</td>
-                            <td className="py-2.5 px-4 text-right text-emerald-600 dark:text-emerald-400 font-bold">+₹{p.wealthGained.toLocaleString("en-IN")}</td>
-                            <td className="py-2.5 px-4 text-right text-zinc-900 dark:text-white font-bold">₹{p.maturity.toLocaleString("en-IN")}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </Card>
-              </div>
-            </div>
-          </div>
-        )}
+        {activeTab === "sip" && <SipCalculatorPanel />}
 
         {/* -------------------- TAB 2: LIVE SHAREMARKET VIEW -------------------- */}
         {activeTab === "market" && (
@@ -889,13 +443,13 @@ export function DashboardView() {
                         })}
                       </div>
                     ) : marketError ? (
-                      <div className="p-6 border border-rose-500/20 bg-rose-500/10 text-rose-300 rounded-2xl text-xs font-mono flex items-center gap-3">
+                      <div className="p-6 border border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-300 rounded-2xl text-xs font-mono flex items-center gap-3">
                         <Activity className="h-4 w-4 stroke-[1.8]" /> Failed to load real-time market indexes. Checking connection...
                       </div>
                     ) : (
                       <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 animate-pulse">
                         {[1, 2, 3, 4].map((n) => (
-                          <div key={n} className="h-36 bg-zinc-900/60 border border-white/[0.08] rounded-2xl" />
+                          <div key={n} className="h-36 bg-zinc-100 dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/[0.08] rounded-2xl" />
                         ))}
                       </div>
                     )}
@@ -904,8 +458,8 @@ export function DashboardView() {
                   {/* Sector Categories */}
                   <div className="space-y-3 pt-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-2">
-                        <div className="h-px w-4 bg-zinc-600" /> Sector Performance
+                      <h3 className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest flex items-center gap-2">
+                        <div className="h-px w-4 bg-zinc-300 dark:bg-zinc-600" /> Sector Performance
                       </h3>
                       <span className="text-[11px] font-mono text-zinc-500">Market Breakdown</span>
                     </div>
@@ -1012,8 +566,8 @@ export function DashboardView() {
                           })}
                         </div>
                       ) : (
-                        <div className="divide-y divide-white/[0.04]">
-                          <div className="grid grid-cols-12 gap-3 p-3.5 sm:p-4 text-[10px] font-mono font-semibold text-zinc-400 uppercase tracking-widest bg-white/[0.02]">
+                        <div className="divide-y divide-zinc-100 dark:divide-white/[0.04]">
+                          <div className="grid grid-cols-12 gap-3 p-3.5 sm:p-4 text-[10px] font-mono font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest bg-zinc-50 dark:bg-white/[0.02]">
                             <div className="col-span-5 sm:col-span-4">Company</div>
                             <div className="col-span-2 hidden sm:block">Ticker</div>
                             <div className="col-span-4 sm:col-span-2 text-right">Last Price</div>
@@ -1021,25 +575,25 @@ export function DashboardView() {
                             <div className="col-span-3 sm:col-span-2 text-right">Trend</div>
                           </div>
                           {[1, 2, 3, 4, 5, 6].map((i) => (
-                            <div key={i} className="grid grid-cols-12 gap-3 p-3.5 sm:p-4 items-center border-b border-white/[0.04] last:border-0 animate-pulse">
+                            <div key={i} className="grid grid-cols-12 gap-3 p-3.5 sm:p-4 items-center border-b border-zinc-100 dark:border-white/[0.04] last:border-0 animate-pulse">
                               <div className="col-span-5 sm:col-span-4 flex items-center gap-3">
-                                <Skeleton className="h-8 w-8 rounded-md bg-white/5" />
+                                <Skeleton className="h-8 w-8 rounded-md bg-zinc-200/70 dark:bg-white/5" />
                                 <div className="flex flex-col gap-1.5">
-                                  <Skeleton className="h-4 w-24 bg-white/5" />
-                                  <Skeleton className="h-3 w-16 bg-white/5" />
+                                  <Skeleton className="h-4 w-24 bg-zinc-200/70 dark:bg-white/5" />
+                                  <Skeleton className="h-3 w-16 bg-zinc-200/70 dark:bg-white/5" />
                                 </div>
                               </div>
                               <div className="col-span-2 hidden sm:block">
-                                <Skeleton className="h-5 w-16 bg-white/5" />
+                                <Skeleton className="h-5 w-16 bg-zinc-200/70 dark:bg-white/5" />
                               </div>
                               <div className="col-span-4 sm:col-span-2 text-right">
-                                <Skeleton className="h-4.5 w-16 bg-white/5 ml-auto" />
+                                <Skeleton className="h-4.5 w-16 bg-zinc-200/70 dark:bg-white/5 ml-auto" />
                               </div>
                               <div className="col-span-2 hidden sm:block text-right">
-                                <Skeleton className="h-4 w-12 bg-white/5 ml-auto" />
+                                <Skeleton className="h-4 w-12 bg-zinc-200/70 dark:bg-white/5 ml-auto" />
                               </div>
                               <div className="col-span-3 sm:col-span-2 flex justify-end">
-                                <Skeleton className="h-6 w-16 bg-white/5" />
+                                <Skeleton className="h-6 w-16 bg-zinc-200/70 dark:bg-white/5" />
                               </div>
                             </div>
                           ))}
@@ -1134,7 +688,7 @@ export function DashboardView() {
                   {fundsLoading ? (
                     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 animate-pulse">
                       {[1, 2, 3, 4, 5, 6].map((n) => (
-                        <div key={n} className="h-44 bg-zinc-900/60 border border-white/[0.08] rounded-2xl" />
+                        <div key={n} className="h-44 bg-zinc-100 dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/[0.08] rounded-2xl" />
                       ))}
                     </div>
                   ) : displayFunds.length > 0 ? (
@@ -1147,12 +701,12 @@ export function DashboardView() {
 
                         const catLower = (fund.category || "").toLowerCase();
                         const colorClasses = catLower.includes("mid")
-                          ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
+                          ? "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20"
                           : catLower.includes("small")
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                          ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
                           : catLower.includes("large") || catLower.includes("flexi")
-                          ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
-                          : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+                          ? "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20"
+                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20";
 
                         return (
                           <a
@@ -1222,32 +776,28 @@ export function DashboardView() {
 
         {/* -------------------- TAB 4: CURRENCY REVAMPED (ANY BASE & TARGET CURRENCY) -------------------- */}
         {activeTab === "currency" && (() => {
-          // List of all supported global currencies with their INR base rates
-          // Cross rates: 1 Base = (Base_INR_rate / Target_INR_rate) Target
-          const CURRENCIES: { short: string; name: string; symbol: string; flag: string; inrPrice: number; change_pct: number }[] = [
-            { short: "USD", name: "US Dollar", symbol: "$", flag: "🇺🇸", inrPrice: 83.75, change_pct: 0.10 },
-            { short: "EUR", name: "Euro", symbol: "€", flag: "🇪🇺", inrPrice: 91.20, change_pct: -0.16 },
-            { short: "GBP", name: "British Pound", symbol: "£", flag: "🇬🇧", inrPrice: 108.45, change_pct: 0.20 },
-            { short: "INR", name: "Indian Rupee", symbol: "₹", flag: "🇮🇳", inrPrice: 1.00, change_pct: 0.00 },
-            { short: "AED", name: "UAE Dirham", symbol: "د.إ", flag: "🇦🇪", inrPrice: 22.80, change_pct: 0.09 },
-            { short: "JPY", name: "Japanese Yen", symbol: "¥", flag: "🇯🇵", inrPrice: 0.552, change_pct: 0.36 },
-            { short: "CAD", name: "Canadian Dollar", symbol: "C$", flag: "🇨🇦", inrPrice: 61.35, change_pct: 0.08 },
-            { short: "AUD", name: "Australian Dollar", symbol: "A$", flag: "🇦🇺", inrPrice: 55.40, change_pct: -0.18 },
-            { short: "SGD", name: "Singapore Dollar", symbol: "S$", flag: "🇸🇬", inrPrice: 62.10, change_pct: 0.13 },
-            { short: "CHF", name: "Swiss Franc", symbol: "CHF", flag: "🇨🇭", inrPrice: 93.80, change_pct: 0.05 },
-            { short: "SAR", name: "Saudi Riyal", symbol: "﷼", flag: "🇸🇦", inrPrice: 22.33, change_pct: 0.02 },
-          ];
-
-          // Override inrPrice with live API rates if available
-          if (currencyRates?.rates && Array.isArray(currencyRates.rates)) {
-            currencyRates.rates.forEach((liveR: any) => {
-              const matched = CURRENCIES.find((c) => c.short === liveR.short);
-              if (matched && liveR.price) {
-                matched.inrPrice = Number(liveR.price);
-                if (typeof liveR.change_pct === "number") matched.change_pct = liveR.change_pct;
+          const liveRateMap = new Map<string, { price: number; change_pct?: number }>();
+          if (Array.isArray(currencyRates?.rates)) {
+            for (const liveR of currencyRates.rates) {
+              if (liveR?.short && liveR?.price) {
+                liveRateMap.set(liveR.short, {
+                  price: Number(liveR.price),
+                  change_pct: liveR.change_pct,
+                });
               }
-            });
+            }
           }
+
+          const CURRENCIES = BASE_CURRENCIES.map((c) => {
+            const live = liveRateMap.get(c.short);
+            return live
+              ? {
+                  ...c,
+                  inrPrice: live.price,
+                  change_pct: typeof live.change_pct === "number" ? live.change_pct : c.change_pct,
+                }
+              : c;
+          });
 
           const baseCurrObj = CURRENCIES.find((c) => c.short === baseCurrency) || CURRENCIES[0];
           const targetCurrObj = CURRENCIES.find((c) => c.short === targetCurrency) || CURRENCIES[3];

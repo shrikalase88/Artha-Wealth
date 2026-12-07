@@ -3,7 +3,11 @@
 import { useEffect } from "react";
 import { preload } from "swr";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
+const rawBackend = (process.env.NEXT_PUBLIC_BACKEND_URL || "").trim().replace(/\/+$/, "");
+const BACKEND_URL =
+  rawBackend && !rawBackend.includes("localhost") && !rawBackend.includes("127.0.0.1")
+    ? rawBackend
+    : "";
 
 const safeFetcher = (url: string) =>
   fetch(url)
@@ -12,8 +16,7 @@ const safeFetcher = (url: string) =>
 
 export function Prefetcher() {
   useEffect(() => {
-    if (!BACKEND_URL) return;
-    preload(`${BACKEND_URL}/api/v1/market/summary`, safeFetcher);
+    preload(`${BACKEND_URL}/api/v1/market/summary?region=india`, safeFetcher);
     preload(`${BACKEND_URL}/api/v1/market/currency`, safeFetcher);
     preload(`${BACKEND_URL}/api/v1/market/top-funds`, safeFetcher);
   }, []);

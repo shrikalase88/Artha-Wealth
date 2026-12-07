@@ -14,10 +14,6 @@ class Settings(BaseSettings):
 
     supabase_url: str = "http://localhost:54321"
     supabase_service_role_key: str = "service-role-key"
-    supabase_storage_bucket: str = "statements"
-
-    llamaparse_api_key: str = ""
-    gemini_api_key: str = ""
     mfapi_base_url: str = "https://api.mfapi.in/mf"
 
 

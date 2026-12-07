@@ -1,10 +1,17 @@
-"""Service layer — domain logic."""
+"""Service layer — market data services."""
 
-from app.services.portfolio_service import process_portfolio_pdf
-from app.services.asset_service import get_assets_by_portfolio, get_assets_by_user
+from app.services.market_service import (
+    get_currency_rates,
+    get_indices,
+    get_market_summary,
+    get_top_funds,
+    refresh_market_cache,
+)
 
 __all__ = [
-    "process_portfolio_pdf",
-    "get_assets_by_portfolio",
-    "get_assets_by_user",
+    "get_currency_rates",
+    "get_indices",
+    "get_market_summary",
+    "get_top_funds",
+    "refresh_market_cache",
 ]

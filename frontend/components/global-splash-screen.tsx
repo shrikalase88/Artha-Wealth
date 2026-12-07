@@ -26,18 +26,18 @@ export function GlobalSplashScreen() {
       setIsFadingOut(true);
       setTimeout(() => {
         setIsDismissed(true);
-      }, 350);
+      }, 220);
     };
 
-    // Listen for dashboard-ready event from dashboard view
+    // Dismiss cleanly as soon as the active view paints
     const handleDashboardReady = () => {
-      setTimeout(dismiss, 120);
+      requestAnimationFrame(dismiss);
     };
 
     window.addEventListener("artha:dashboard-ready", handleDashboardReady);
 
-    // Fallback safety timeout: never block user for more than 1.2s even on slow connections
-    const timer = setTimeout(dismiss, 1200);
+    // Tight fallback cap so non-dashboard routes never stall
+    const timer = setTimeout(dismiss, 450);
 
     return () => {
       clearTimeout(timer);
@@ -51,7 +51,7 @@ export function GlobalSplashScreen() {
     <div
       id="root-splash-screen"
       aria-hidden="true"
-      className={`fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-white dark:bg-[#09090b] text-zinc-900 dark:text-white select-none transition-all duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-white dark:bg-[#09090b] text-zinc-900 dark:text-white select-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isFadingOut
           ? "opacity-0 scale-[1.02] pointer-events-none blur-[2px]"
           : "opacity-100 scale-100 pointer-events-auto"
