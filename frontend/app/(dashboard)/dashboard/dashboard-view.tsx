@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import useSWR from "swr";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -22,6 +22,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Layers,
+  RefreshCw,
 } from "lucide-react";
 import { MarketMoversCard } from "@/components/ui/market-movers-card";
 import {
@@ -128,26 +129,69 @@ export function DashboardView() {
     dedupingInterval: 15000,
   };
 
-  const { data: marketSummary, error: marketSummaryError } = useSWR(
-    `${BACKEND_URL}/api/v1/market/summary?region=${selectedMarketRegion}`,
+  const summaryUrl = `${BACKEND_URL}/api/v1/market/summary?region=${selectedMarketRegion}`;
+  const currencyUrl = activeTab === "currency" ? `${BACKEND_URL}/api/v1/market/currency` : null;
+  const fundsUrl = activeTab === "funds" ? `${BACKEND_URL}/api/v1/market/top-funds` : null;
+
+  const { data: marketSummary, error: marketSummaryError, mutate: mutateSummary } = useSWR(
+    summaryUrl,
     fetcher,
     { refreshInterval: 30000, fallbackData: fallbackSummary, ...swrFastOptions }
   );
 
-  const { data: currencyRates } = useSWR(
-    activeTab === "currency" ? `${BACKEND_URL}/api/v1/market/currency` : null,
+  const { data: currencyRates, mutate: mutateCurrency } = useSWR(
+    currencyUrl,
     fetcher,
     { refreshInterval: 60000, fallbackData: { rates: CURRENCY_PAIR_CONFIG }, ...swrFastOptions }
   );
 
-  const { data: topFundsData, isLoading: fundsLoading } = useSWR(
-    activeTab === "funds" ? `${BACKEND_URL}/api/v1/market/top-funds` : null,
+  const { data: topFundsData, isLoading: fundsLoading, mutate: mutateFunds } = useSWR(
+    fundsUrl,
     fetcher,
     { refreshInterval: 120000, fallbackData: DEFAULT_TOP_FUNDS, ...swrFastOptions }
   );
 
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+
+  const handleRefreshAll = useCallback(async (showToast = true) => {
+    setIsManualSyncing(true);
+    try {
+      const jobs: Promise<unknown>[] = [
+        fetcher(`${summaryUrl}${summaryUrl.includes("?") ? "&" : "?"}fresh=1`).then((d) =>
+          mutateSummary(d, { revalidate: false })
+        ),
+      ];
+      if (currencyUrl) {
+        jobs.push(
+          fetcher(`${currencyUrl}?fresh=1`).then((d) => mutateCurrency(d, { revalidate: false }))
+        );
+      }
+      if (fundsUrl) {
+        jobs.push(
+          fetcher(`${fundsUrl}?fresh=1`).then((d) => mutateFunds(d, { revalidate: false }))
+        );
+      }
+      await Promise.allSettled(jobs);
+      if (showToast) toast.success("Live market data synced");
+    } finally {
+      setIsManualSyncing(false);
+    }
+  }, [summaryUrl, currencyUrl, fundsUrl, mutateSummary, mutateCurrency, mutateFunds]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      void handleRefreshAll(false);
+    };
+    window.addEventListener("artha:refresh", onRefresh);
+    return () => window.removeEventListener("artha:refresh", onRefresh);
+  }, [handleRefreshAll]);
+
   const topFunds = topFundsData || DEFAULT_TOP_FUNDS;
   const marketError = !!marketSummaryError && !marketSummary;
+  const isLiveFeed = marketSummary?.source === "live";
+  const syncedTimeLabel = marketSummary?.updated_at
+    ? new Date(marketSummary.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : null;
 
   // Dismiss splash immediately after mount since fallbackData renders instant UI without blocking
   useEffect(() => {
@@ -222,6 +266,17 @@ export function DashboardView() {
                 })}
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => handleRefreshAll(true)}
+              disabled={isManualSyncing}
+              className="lg:hidden flex shrink-0 items-center gap-1 px-3 py-2.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-l border-zinc-200 dark:border-[#27272a] bg-white dark:bg-[#09090b] cursor-pointer active:scale-95 transition-all touch-manipulation"
+              aria-label="Refresh live market data"
+              title="Refresh live market data"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isManualSyncing ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`} />
+            </button>
           </div>
         );
       })()}
@@ -259,11 +314,22 @@ export function DashboardView() {
               })}
             </nav>
 
-            <div className="flex items-center gap-2 text-xs font-mono text-zinc-600 dark:text-zinc-400">
+            <div className="flex items-center gap-3 text-xs font-mono text-zinc-600 dark:text-zinc-400">
               <span className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-                Live Sync Active
+                <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${isLiveFeed ? "bg-emerald-500 dark:bg-emerald-400" : "bg-amber-500"}`} />
+                {isLiveFeed ? "Live Feed" : "Cached Feed"}
+                {syncedTimeLabel && <span className="text-zinc-400 dark:text-zinc-500">• {syncedTimeLabel}</span>}
               </span>
+              <button
+                type="button"
+                onClick={() => handleRefreshAll(true)}
+                disabled={isManualSyncing}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer active:scale-95"
+                title="Force refresh live data"
+              >
+                <RefreshCw className={`h-3 w-3 ${isManualSyncing ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`} />
+                <span className="font-sans text-[11px] font-medium">Refresh</span>
+              </button>
             </div>
           </div>
         </div>

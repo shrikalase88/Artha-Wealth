@@ -233,6 +233,8 @@ export const CURRENCY_PAIR_CONFIG: TickerItem[] = [
   { symbol: "CADINR=X", name: "Canadian Dollar", short: "CAD", price: 61.35, change: 0.05, change_pct: 0.08 },
   { symbol: "AUDINR=X", name: "Australian Dollar", short: "AUD", price: 55.4, change: -0.1, change_pct: -0.18 },
   { symbol: "SGDINR=X", name: "Singapore Dollar", short: "SGD", price: 62.1, change: 0.08, change_pct: 0.13 },
+  { symbol: "CHFINR=X", name: "Swiss Franc", short: "CHF", price: 93.8, change: 0.05, change_pct: 0.05 },
+  { symbol: "SARINR=X", name: "Saudi Riyal", short: "SAR", price: 22.33, change: 0.01, change_pct: 0.02 },
 ];
 
 export const BASE_CURRENCIES: CurrencyConfigItem[] = [

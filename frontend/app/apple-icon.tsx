@@ -1,29 +1,30 @@
-import { ImageResponse } from 'next/og'
+import { ImageResponse } from "next/og";
 
-export const runtime = 'edge'
-export const size = { width: 180, height: 180 }
-export const contentType = 'image/png'
+export const runtime = "edge";
+export const size = { width: 180, height: 180 };
+export const contentType = "image/png";
 
 export default function AppleIcon() {
   return new ImageResponse(
     (
       <div
         style={{
-          background: '#0B1527',
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          background: "#FFFFFF",
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: "36px",
         }}
       >
-        <svg width="120" height="120" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M 512 150 L 150 850 L 350 850 L 512 537 L 674 850 L 874 850 Z" fill="white"/>
-          <path d="M 180 650 Q 350 650 512 500 T 800 250" stroke="white" strokeWidth="100" strokeLinecap="round" fill="none"/>
-          <path d="M 600 250 L 800 250 L 800 450" stroke="white" strokeWidth="100" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+        <svg width="116" height="116" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M24 6L6 38H16L24 23.5L32 38H42L24 6Z" fill="#18181B" />
+          <path d="M24 16.5L19 26H29L24 16.5Z" fill="#FFFFFF" />
+          <path d="M24 27L21 33H27L24 27Z" fill="#10B981" />
         </svg>
       </div>
     ),
     { ...size }
-  )
+  );
 }

@@ -1,12 +1,11 @@
-import { NextResponse } from "next/server";
-import { EDGE_CACHE_HEADERS, getLiveMarketSummary } from "@/lib/market-server";
+import { NextRequest, NextResponse } from "next/server";
+import { getCacheHeaders, getLiveMarketSummary } from "@/lib/market-server";
 
-export async function GET() {
-  const summary = await getLiveMarketSummary("india");
-  const indices = Array.isArray((summary as { indices?: Array<{ short?: string }> }).indices)
-    ? (summary as { indices: Array<{ short?: string }> }).indices.filter(
-        (idx) => idx.short === "NIFTY 50" || idx.short === "SENSEX"
-      )
+export async function GET(request: NextRequest) {
+  const fresh = request.nextUrl.searchParams.get("fresh") === "1";
+  const summary = await getLiveMarketSummary("india", fresh);
+  const indices = Array.isArray(summary.indices)
+    ? summary.indices.filter((idx) => idx.short === "NIFTY 50" || idx.short === "SENSEX")
     : [];
-  return NextResponse.json(indices, { headers: EDGE_CACHE_HEADERS });
+  return NextResponse.json(indices, { headers: getCacheHeaders(fresh) });
 }

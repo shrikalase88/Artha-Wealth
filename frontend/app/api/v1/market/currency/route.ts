@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
-import { EDGE_CACHE_HEADERS, getLiveCurrencyRates } from "@/lib/market-server";
+import { NextRequest, NextResponse } from "next/server";
+import { getCacheHeaders, getLiveCurrencyRates } from "@/lib/market-server";
 
-export async function GET() {
-  const rates = await getLiveCurrencyRates();
-  return NextResponse.json(rates, { headers: EDGE_CACHE_HEADERS });
+export async function GET(request: NextRequest) {
+  const fresh = request.nextUrl.searchParams.get("fresh") === "1";
+  const rates = await getLiveCurrencyRates(fresh);
+  return NextResponse.json(rates, { headers: getCacheHeaders(fresh) });
 }

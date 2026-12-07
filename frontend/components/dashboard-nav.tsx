@@ -15,41 +15,12 @@ import {
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ArthaBrandIcon } from "@/components/brand-icon";
 
 function BrandMonogram({ className = "h-8 w-8" }: { className?: string }) {
   return (
     <div className={`flex items-center justify-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 shadow-xs dark:shadow-none shrink-0 ${className}`}>
-      <svg 
-        className="w-5 h-5 text-zinc-900 dark:text-white" 
-        viewBox="0 0 48 48" 
-        fill="none" 
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M24 6L6 38H16L24 23.5L32 38H42L24 6Z"
-          fill="url(#nav-silver-grad)"
-        />
-        <path
-          d="M24 16.5L19 26H29L24 16.5Z"
-          className="fill-white dark:fill-[#09090b]"
-          opacity="0.9"
-        />
-        <path
-          d="M24 27L21 33H27L24 27Z"
-          fill="url(#nav-accent-grad)"
-        />
-        <defs>
-          <linearGradient id="nav-silver-grad" x1="6" y1="6" x2="42" y2="38" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#18181B" className="dark:stop-color-white" />
-            <stop offset="0.6" stopColor="#3F3F46" className="dark:stop-color-zinc-300" />
-            <stop offset="1" stopColor="#71717A" className="dark:stop-color-zinc-400" />
-          </linearGradient>
-          <linearGradient id="nav-accent-grad" x1="21" y1="27" x2="27" y2="33" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#2563EB" />
-            <stop offset="1" stopColor="#10B981" />
-          </linearGradient>
-        </defs>
-      </svg>
+      <ArthaBrandIcon className="w-5 h-5" />
     </div>
   );
 }

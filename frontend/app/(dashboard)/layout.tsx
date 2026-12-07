@@ -1,5 +1,6 @@
 import { DashboardNav } from "@/components/dashboard-nav";
 import { TopBar } from "@/components/top-bar";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 
 export default function DashboardLayout({
   children,
@@ -22,9 +23,11 @@ export default function DashboardLayout({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 relative z-10">
         <TopBar />
-        <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 max-w-7xl mx-auto w-full pb-24 lg:pb-8">
-          {children}
-        </main>
+        <PullToRefresh>
+          <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 max-w-7xl mx-auto w-full pb-24 lg:pb-8">
+            {children}
+          </main>
+        </PullToRefresh>
       </div>
     </div>
   );

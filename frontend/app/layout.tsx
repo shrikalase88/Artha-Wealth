@@ -21,8 +21,8 @@ export const metadata: Metadata = {
     description: "All-in-one Global Finance Hub for live global markets, mutual funds, portfolio analytics, and currency exchange.",
   },
   icons: {
-    icon: "/icon?v=3",
-    apple: "/apple-icon?v=3",
+    icon: "/icon?v=4",
+    apple: "/apple-icon?v=4",
   },
   appleWebApp: {
     capable: true,
