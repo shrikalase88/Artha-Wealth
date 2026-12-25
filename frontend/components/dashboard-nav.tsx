@@ -8,9 +8,8 @@ import {
   PieChart, 
   ArrowLeftRight, 
   Calculator, 
-  Sparkles, 
+  Info,
   Mail, 
-  Menu, 
   ChevronRight,
   Briefcase,
   Code2,
@@ -18,6 +17,24 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ArthaBrandIcon } from "@/components/brand-icon";
+
+function HamburgerMenuIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 6.5h16" />
+      <path d="M4 12h12.5" />
+      <path d="M4 17.5h16" />
+    </svg>
+  );
+}
 
 function BrandMonogram({ className = "h-8 w-8" }: { className?: string }) {
   return (
@@ -102,9 +119,9 @@ function DashboardNavContent() {
       isActive: pathname === "/widgets" 
     },
     { 
-      name: "About & Methodology", 
+      name: "About Us", 
       href: "/about", 
-      icon: Sparkles,
+      icon: Info,
       isActive: pathname === "/about" 
     },
     { 
@@ -202,7 +219,7 @@ function DashboardNavContent() {
             className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.05] border border-zinc-200 dark:border-white/[0.08] active:scale-95 transition-all duration-150 cursor-pointer"
             aria-label="Open Navigation Menu"
           >
-            <Menu className="h-5 w-5 stroke-[1.8]" />
+            <HamburgerMenuIcon className="h-5 w-5" />
           </button>
         </div>
 
@@ -332,7 +349,7 @@ function DashboardNavContent() {
             className="min-h-[48px] flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 active:scale-[0.92] transition-all duration-150 ease-out border border-transparent touch-manipulation cursor-pointer"
             aria-label="More Options"
           >
-            <Menu className="h-4.5 w-4.5 text-zinc-500 dark:text-zinc-400 stroke-[1.8] shrink-0" />
+            <HamburgerMenuIcon className="h-4.5 w-4.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
             <span className="text-[10px] tracking-tight mt-1 font-medium text-zinc-500 dark:text-zinc-400">More</span>
           </button>
         </div>

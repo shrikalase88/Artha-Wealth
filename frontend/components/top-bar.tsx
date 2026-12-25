@@ -1,8 +1,7 @@
 "use client";
 
-import { Clock, Globe, Info } from "lucide-react";
+import { Clock, Globe } from "lucide-react";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 interface FeedMetaDetail {
@@ -64,7 +63,7 @@ export function TopBar() {
 
   return (
     <header className="hidden lg:flex h-14 border-b border-zinc-200/90 dark:border-white/[0.08] bg-white/80 dark:bg-[#09090b]/80 backdrop-blur-xl px-8 items-center justify-between sticky top-0 z-40 w-full select-none transition-colors duration-200">
-      {/* Left side: Honest Feed Status & Region Scope */}
+      {/* Left side: Feed Status & Region Scope */}
       <div className="flex items-center gap-3 min-w-0">
         <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 text-xs font-medium shrink-0">
           <span className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
@@ -77,7 +76,7 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Right side: Local Clock, Educational Disclosure & Theme Toggle */}
+      {/* Right side: Local Clock & Theme Toggle */}
       <div className="flex items-center gap-3.5 shrink-0">
         {mounted && (
           <div className="flex items-center gap-2 text-xs font-mono text-zinc-600 dark:text-zinc-400">
@@ -87,14 +86,6 @@ export function TopBar() {
             <span className="text-zinc-900 dark:text-zinc-200 font-semibold">{timeStr}</span>
           </div>
         )}
-        <Link
-          href="/terms"
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-white/20 transition-colors"
-          title="Educational & informational tool only — not SEBI-registered advice"
-        >
-          <Info className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 stroke-[1.8]" />
-          <span>Educational Only</span>
-        </Link>
 
         <ThemeToggle />
       </div>
