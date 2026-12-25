@@ -25,6 +25,8 @@ export async function POST(request: NextRequest) {
   const email = typeof body.email === "string" ? body.email.trim() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   const message = typeof body.message === "string" ? body.message.trim() : "";
+  const domain = typeof body.domain === "string" ? body.domain.trim() : "";
+  const widgetBundle = typeof body.widgetBundle === "string" ? body.widgetBundle.trim() : "";
   const consent = body.consent === true;
 
   if (kind !== "daily_brief" && name.length < 2) {
@@ -39,6 +41,12 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+  if (kind === "b2b_widget" && domain.length < 3) {
+    return NextResponse.json(
+      { error: "Please enter your website, blog, or newsletter domain for white-label setup." },
+      { status: 400 }
+    );
+  }
   if (kind === "contact" && message.length < 5) {
     return NextResponse.json({ error: "Please enter a brief message." }, { status: 400 });
   }
@@ -50,6 +58,8 @@ export async function POST(request: NextRequest) {
     name: name.slice(0, 120),
     email: email.slice(0, 160),
     phone: phone.slice(0, 30),
+    domain: domain ? domain.slice(0, 180) : undefined,
+    widgetBundle: widgetBundle ? widgetBundle.slice(0, 80) : undefined,
     message: message.slice(0, 1500),
     consent,
     portfolioMeta:
