@@ -1,13 +1,24 @@
 "use client";
 
-import { Clock, Globe, ShieldCheck } from "lucide-react";
+import { Clock, Globe, Info } from "lucide-react";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
+
+interface FeedMetaDetail {
+  source?: string;
+  provider?: string;
+  delayNote?: string;
+}
 
 export function TopBar() {
   const [mounted, setMounted] = useState(false);
   const [timeStr, setTimeStr] = useState("");
   const [dateStr, setDateStr] = useState("");
+  const [feedMeta, setFeedMeta] = useState<FeedMetaDetail>({
+    source: "syncing",
+    delayNote: "Public Market & AMFI Feeds",
+  });
 
   useEffect(() => {
     setMounted(true);
@@ -34,23 +45,40 @@ export function TopBar() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const onFeedMeta = (e: Event) => {
+      const detail = (e as CustomEvent<FeedMetaDetail>).detail;
+      if (detail) setFeedMeta(detail);
+    };
+    window.addEventListener("artha:feed-meta", onFeedMeta);
+    return () => window.removeEventListener("artha:feed-meta", onFeedMeta);
+  }, []);
+
+  const isLive = feedMeta.source === "live";
+  const isPartial = feedMeta.source === "partial";
+  const statusDot = isLive
+    ? "bg-emerald-500 dark:bg-emerald-400"
+    : isPartial
+    ? "bg-blue-500 dark:bg-blue-400"
+    : "bg-amber-500 dark:bg-amber-400";
+
   return (
     <header className="hidden lg:flex h-14 border-b border-zinc-200/90 dark:border-white/[0.08] bg-white/80 dark:bg-[#09090b]/80 backdrop-blur-xl px-8 items-center justify-between sticky top-0 z-40 w-full select-none transition-colors duration-200">
-      {/* Left side: Live Market Status */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-          <span>Live Market Feeds</span>
+      {/* Left side: Honest Feed Status & Region Scope */}
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 text-xs font-medium shrink-0">
+          <span className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
+          <span>{feedMeta.delayNote || "Public Data Feeds"}</span>
         </div>
         <span className="text-zinc-300 dark:text-zinc-600 text-xs">•</span>
-        <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 font-medium">
-          <Globe className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400 stroke-[1.8]" />
-          <span>India • US • Europe • Asia</span>
+        <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 font-medium truncate">
+          <Globe className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400 stroke-[1.8] shrink-0" />
+          <span className="truncate">India • US • Europe • Asia</span>
         </div>
       </div>
 
-      {/* Right side: Real-time Market Clock, Institutional Feed & Theme Toggle */}
-      <div className="flex items-center gap-3.5">
+      {/* Right side: Local Clock, Educational Disclosure & Theme Toggle */}
+      <div className="flex items-center gap-3.5 shrink-0">
         {mounted && (
           <div className="flex items-center gap-2 text-xs font-mono text-zinc-600 dark:text-zinc-400">
             <Clock className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500 stroke-[1.8]" />
@@ -59,12 +87,15 @@ export function TopBar() {
             <span className="text-zinc-900 dark:text-zinc-200 font-semibold">{timeStr}</span>
           </div>
         )}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-white/[0.08] text-xs font-mono text-zinc-700 dark:text-zinc-300">
-          <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 stroke-[1.8]" />
-          <span>AMFI & NSE Verified</span>
-        </div>
-        
-        {/* Apple Style Bright White / Dark Mode Toggle */}
+        <Link
+          href="/terms"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-white/20 transition-colors"
+          title="Educational & informational tool only — not SEBI-registered advice"
+        >
+          <Info className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 stroke-[1.8]" />
+          <span>Educational Only</span>
+        </Link>
+
         <ThemeToggle />
       </div>
     </header>

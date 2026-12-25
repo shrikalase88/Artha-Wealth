@@ -456,3 +456,24 @@ td {
   .text-3xl { font-size: 1.5rem; }
   h1.text-3xl { font-size: 1.4rem; line-height: 1.3; }
 }
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(9, 9, 11, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+@media print {
+  aside, header, footer, nav, .print\:hidden {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #09090b !important;
+  }
+}

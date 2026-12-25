@@ -16,11 +16,13 @@ export interface SectorItem {
 interface SectorPerformanceChartProps {
   data: SectorItem[];
   className?: string;
+  statusLabel?: string;
 }
 
 export function SectorPerformanceChart({
   data,
   className,
+  statusLabel = "Delayed Quote Feed",
 }: SectorPerformanceChartProps) {
   const [filter, setFilter] = useState<"all" | "gainers" | "losers">("all");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -386,7 +388,7 @@ export function SectorPerformanceChart({
         </div>
 
         <span className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400">
-          Refreshed Real-Time
+          {statusLabel}
         </span>
       </div>
     </div>

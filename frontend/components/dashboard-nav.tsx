@@ -11,7 +11,9 @@ import {
   Sparkles, 
   Mail, 
   Menu, 
-  ChevronRight
+  ChevronRight,
+  Briefcase,
+  Code2,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -88,7 +90,19 @@ function DashboardNavContent() {
       isActive: (pathname === "/dashboard" && currentTab === "sip") || pathname === "/sip-calculator"
     },
     { 
-      name: "About", 
+      name: "Watchlist & Portfolio", 
+      href: "/portfolio", 
+      icon: Briefcase,
+      isActive: pathname === "/portfolio" 
+    },
+    { 
+      name: "B2B Widgets", 
+      href: "/widgets", 
+      icon: Code2,
+      isActive: pathname === "/widgets" 
+    },
+    { 
+      name: "About & Methodology", 
       href: "/about", 
       icon: Sparkles,
       isActive: pathname === "/about" 
@@ -157,13 +171,13 @@ function DashboardNavContent() {
 
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 tracking-tight">Market Feeds</p>
-                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono flex items-center gap-1.5 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-                  Live Sync
+                <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 tracking-tight">Data Policy</p>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono flex items-center gap-1.5 mt-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-blue-400" />
+                  Public Feeds • Delayed
                 </p>
               </div>
-              <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono">v2.1</span>
+              <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono">v2.2</span>
             </div>
           </div>
         </div>

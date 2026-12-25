@@ -1,6 +1,7 @@
 import { DashboardNav } from "@/components/dashboard-nav";
 import { TopBar } from "@/components/top-bar";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+import { SiteFooter } from "@/components/site-footer";
 
 export default function DashboardLayout({
   children,
@@ -27,6 +28,7 @@ export default function DashboardLayout({
           <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 max-w-7xl mx-auto w-full pb-24 lg:pb-8">
             {children}
           </main>
+          <SiteFooter />
         </PullToRefresh>
       </div>
     </div>

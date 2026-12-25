@@ -23,6 +23,9 @@ import {
   ArrowDownRight,
   Layers,
   RefreshCw,
+  Bookmark,
+  GitCompareArrows,
+  X,
 } from "lucide-react";
 import { MarketMoversCard } from "@/components/ui/market-movers-card";
 import {
@@ -30,8 +33,17 @@ import {
   CURRENCY_PAIR_CONFIG,
   DEFAULT_TOP_FUNDS,
   MarketRegion,
+  MutualFundItem,
   REGIONAL_MARKET_CONFIGS,
 } from "@/lib/market-config";
+import {
+  getCompareFundCodes,
+  getWatchlist,
+  STORAGE_CHANGE_EVENT,
+  toggleCompareFundCode,
+  toggleWatchlistItem,
+} from "@/lib/artha-storage";
+import { FundDetailDialog } from "@/components/fund-detail-dialog";
 import { toast } from "sonner";
 
 const SipCalculatorPanel = dynamic(
@@ -188,10 +200,102 @@ export function DashboardView() {
 
   const topFunds = topFundsData || DEFAULT_TOP_FUNDS;
   const marketError = !!marketSummaryError && !marketSummary;
-  const isLiveFeed = marketSummary?.source === "live";
-  const syncedTimeLabel = marketSummary?.updated_at
-    ? new Date(marketSummary.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  const [selectedFund, setSelectedFund] = useState<MutualFundItem | null>(null);
+  const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
+  const [compareCodes, setCompareCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    const syncStorage = () => {
+      setWatchlistIds(new Set(getWatchlist().map((w) => w.id)));
+      setCompareCodes(getCompareFundCodes());
+    };
+    syncStorage();
+    window.addEventListener(STORAGE_CHANGE_EVENT, syncStorage);
+    return () => window.removeEventListener(STORAGE_CHANGE_EVENT, syncStorage);
+  }, []);
+
+  // Broadcast accurate active-tab source/delay metadata to TopBar
+  useEffect(() => {
+    let source = marketSummary?.source || "fallback";
+    let delayNote = marketSummary?.delay_note || "Market Quote Feed";
+
+    if (activeTab === "currency") {
+      source = currencyRates?.source || "fallback";
+      delayNote = currencyRates?.delay_note || "Reference FX Rates";
+    } else if (activeTab === "funds") {
+      const liveNavCount = Array.isArray(topFundsData)
+        ? topFundsData.filter((f: MutualFundItem) => f.nav_source === "live").length
+        : 0;
+      source = liveNavCount > 0 ? "live" : "fallback";
+      delayNote = liveNavCount > 0 ? "AMFI End-of-Day NAV" : "Curated Fund Baseline";
+    } else if (activeTab === "sip") {
+      source = "live";
+      delayNote = "Client-Side Compounding Engine";
+    }
+
+    window.dispatchEvent(
+      new CustomEvent("artha:feed-meta", {
+        detail: { source, delayNote },
+      })
+    );
+  }, [activeTab, marketSummary, currencyRates, topFundsData]);
+
+  const handleToggleWatchlist = (
+    id: string,
+    kind: "fund" | "symbol",
+    code: string,
+    name: string,
+    category?: string
+  ) => {
+    const res = toggleWatchlistItem({ id, kind, code, name, category });
+    setWatchlistIds(new Set(res.items.map((w) => w.id)));
+    toast.success(res.added ? `Saved ${name} to Watchlist` : `Removed ${name} from Watchlist`);
+  };
+
+  const handleToggleCompareFund = (fund: MutualFundItem) => {
+    const res = toggleCompareFundCode(fund.code);
+    if (res.limitReached) {
+      toast.error("You can compare up to 3 mutual funds side-by-side.");
+      return;
+    }
+    setCompareCodes(res.codes);
+    toast.success(res.added ? `Added ${fund.name} to Compare` : `Removed ${fund.name} from Compare`);
+  };
+
+  const liveNavDate = Array.isArray(topFunds)
+    ? (topFunds.find((f: MutualFundItem) => f.nav_date)?.nav_date ?? null)
     : null;
+  const activeFeedSource =
+    activeTab === "currency"
+      ? currencyRates?.source
+      : activeTab === "funds"
+      ? liveNavDate
+        ? "live"
+        : "fallback"
+      : marketSummary?.source;
+  const isLiveFeed = activeFeedSource === "live";
+  const isPartialFeed = activeFeedSource === "partial";
+  const activeTimestampRaw =
+    activeTab === "currency"
+      ? currencyRates?.as_of || currencyRates?.updated_at
+      : marketSummary?.as_of || marketSummary?.updated_at;
+  const syncedTimeLabel = activeTimestampRaw
+    ? new Date(activeTimestampRaw).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : null;
+  const feedBadgeText =
+    activeTab === "funds"
+      ? liveNavDate
+        ? `AMFI EOD • ${liveNavDate}`
+        : "Baseline Snapshot"
+      : activeTab === "currency"
+      ? currencyRates?.delay_note || "Reference FX"
+      : activeTab === "sip"
+      ? "Local Wealth Planner"
+      : isLiveFeed
+      ? marketSummary?.delay_note || "Market Quotes (~15m)"
+      : isPartialFeed
+      ? "Partial Quotes + Snapshot"
+      : "Snapshot Baseline";
 
   // Dismiss splash immediately after mount since fallbackData renders instant UI without blocking
   useEffect(() => {
@@ -315,10 +419,20 @@ export function DashboardView() {
             </nav>
 
             <div className="flex items-center gap-3 text-xs font-mono text-zinc-600 dark:text-zinc-400">
-              <span className="flex items-center gap-1.5">
-                <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${isLiveFeed ? "bg-emerald-500 dark:bg-emerald-400" : "bg-amber-500"}`} />
-                {isLiveFeed ? "Live Feed" : "Cached Feed"}
-                {syncedTimeLabel && <span className="text-zinc-400 dark:text-zinc-500">• {syncedTimeLabel}</span>}
+              <span className="flex items-center gap-1.5" title={marketSummary?.provider || "Data Feed Status"}>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isLiveFeed
+                      ? "bg-emerald-500 dark:bg-emerald-400"
+                      : isPartialFeed
+                      ? "bg-blue-500 dark:bg-blue-400"
+                      : "bg-amber-500"
+                  }`}
+                />
+                <span>{feedBadgeText}</span>
+                {syncedTimeLabel && activeTab !== "sip" && activeTab !== "funds" && (
+                  <span className="text-zinc-400 dark:text-zinc-500">• As of {syncedTimeLabel}</span>
+                )}
               </span>
               <button
                 type="button"
@@ -394,6 +508,11 @@ export function DashboardView() {
                         <CardContent className="min-h-[270px] p-3 sm:p-4 flex flex-col justify-center">
                           <SectorPerformanceChart
                             data={marketSummary.sectors}
+                            statusLabel={
+                              marketSummary?.source === "live"
+                                ? marketSummary?.delay_note || "Delayed Market Quotes"
+                                : "Snapshot Baseline"
+                            }
                             className="w-full"
                           />
                         </CardContent>
@@ -446,7 +565,9 @@ export function DashboardView() {
                       <h3 className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest flex items-center gap-2">
                         <div className="h-px w-4 bg-zinc-300 dark:bg-zinc-600" /> Major Indices
                       </h3>
-                      <span className="text-[11px] font-mono text-zinc-500">Live Tick Data ({currSymbol})</span>
+                      <span className="text-[11px] font-mono text-zinc-500">
+                        {marketSummary?.delay_note || "Snapshot"} ({currSymbol})
+                      </span>
                     </div>
 
                     {marketSummary ? (
@@ -458,6 +579,8 @@ export function DashboardView() {
                           const dayLow = price * 0.992;
                           const dayHigh = price * 1.008;
                           const posPct = Math.min(95, Math.max(5, ((price - dayLow) / (dayHigh - dayLow)) * 100));
+                          const watchId = `symbol:${idx.symbol || idx.short}`;
+                          const isWatched = watchlistIds.has(watchId);
 
                           return (
                             <Card 
@@ -473,11 +596,33 @@ export function DashboardView() {
                                     </p>
                                     <p className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">{selectedMarketRegion.toUpperCase()} • Index</p>
                                   </div>
-                                  <div className={`flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0 border ${
-                                    positive ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20" : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20"
-                                  }`}>
-                                    {positive ? <TrendingUp className="h-3 w-3 stroke-[2]" /> : <TrendingDown className="h-3 w-3 stroke-[2]" />}
-                                    {positive ? "+" : ""}{typeof idx?.change_pct === "number" ? Number(idx.change_pct).toFixed(2) : "0.00"}%
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleToggleWatchlist(
+                                          watchId,
+                                          "symbol",
+                                          idx.symbol || idx.short,
+                                          idx.name || idx.short,
+                                          `${selectedMarketRegion.toUpperCase()} Index`
+                                        )
+                                      }
+                                      aria-label={isWatched ? `Remove ${idx.short} from watchlist` : `Save ${idx.short} to watchlist`}
+                                      className={`p-1 rounded-md border transition-colors cursor-pointer ${
+                                        isWatched
+                                          ? "bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                                          : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                                      }`}
+                                    >
+                                      <Bookmark className="h-3 w-3" />
+                                    </button>
+                                    <div className={`flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                                      positive ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20" : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20"
+                                    }`}>
+                                      {positive ? <TrendingUp className="h-3 w-3 stroke-[2]" /> : <TrendingDown className="h-3 w-3 stroke-[2]" />}
+                                      {positive ? "+" : ""}{typeof idx?.change_pct === "number" ? Number(idx.change_pct).toFixed(2) : "0.00"}%
+                                    </div>
                                   </div>
                                 </div>
 
@@ -785,6 +930,82 @@ export function DashboardView() {
                     </div>
                   </div>
 
+                  {/* Side-by-Side Fund Compare Panel */}
+                  {compareCodes.length > 0 && (() => {
+                    const comparedFunds = compareCodes
+                      .map((c) => topFunds.find((f: MutualFundItem) => f.code === c))
+                      .filter(Boolean) as MutualFundItem[];
+                    if (comparedFunds.length === 0) return null;
+                    return (
+                      <div className="rounded-2xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/60 dark:bg-blue-500/5 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-300">
+                            <GitCompareArrows className="h-4 w-4" />
+                            <span>
+                              Fund Comparison ({comparedFunds.length}/3)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              comparedFunds.forEach((f) => toggleCompareFundCode(f.code));
+                              setCompareCodes([]);
+                            }}
+                            className="text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                          >
+                            Clear Compare
+                          </button>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-blue-200/70 dark:border-white/[0.08] text-[10px] uppercase tracking-wider text-zinc-500">
+                                <th className="py-2 pr-3">Scheme</th>
+                                <th className="py-2 px-3">Category</th>
+                                <th className="py-2 px-3 text-right">NAV</th>
+                                <th className="py-2 px-3 text-right">1Y</th>
+                                <th className="py-2 px-3 text-right">3Y</th>
+                                <th className="py-2 px-3 text-right">AUM</th>
+                                <th className="py-2 pl-2" />
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-blue-200/40 dark:divide-white/[0.06]">
+                              {comparedFunds.map((cf) => (
+                                <tr key={cf.code}>
+                                  <td className="py-2 pr-3 font-semibold text-zinc-900 dark:text-white max-w-[220px] truncate">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedFund(cf)}
+                                      className="hover:text-blue-600 dark:hover:text-blue-400 text-left cursor-pointer"
+                                    >
+                                      {cf.name}
+                                    </button>
+                                  </td>
+                                  <td className="py-2 px-3 text-zinc-600 dark:text-zinc-400">{cf.category}</td>
+                                  <td className="py-2 px-3 text-right font-mono">₹{cf.nav}</td>
+                                  <td className="py-2 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">{cf.return_1y}%</td>
+                                  <td className="py-2 px-3 text-right font-mono">{cf.return_3y}%</td>
+                                  <td className="py-2 px-3 text-right font-mono text-zinc-600 dark:text-zinc-400">₹{cf.aum}</td>
+                                  <td className="py-2 pl-2 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleCompareFund(cf)}
+                                      aria-label={`Remove ${cf.name} from compare`}
+                                      className="p-1 text-zinc-400 hover:text-rose-600 cursor-pointer"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Fund Grid */}
                   {fundsLoading ? (
                     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 animate-pulse">
@@ -794,11 +1015,11 @@ export function DashboardView() {
                     </div>
                   ) : displayFunds.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {displayFunds.map((fund: any) => {
+                      {displayFunds.map((fund: MutualFundItem) => {
                         const positive = fund.change >= 0;
-                        const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(
-                          fund.name + " Mutual Fund Value Research"
-                        )}`;
+                        const watchId = `fund:${fund.code}`;
+                        const isWatched = watchlistIds.has(watchId);
+                        const isComparing = compareCodes.includes(fund.code);
 
                         const catLower = (fund.category || "").toLowerCase();
                         const colorClasses = catLower.includes("mid")
@@ -810,31 +1031,76 @@ export function DashboardView() {
                           : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20";
 
                         return (
-                          <a
+                          <div
                             key={fund.code}
-                            href={searchUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="group relative flex flex-col justify-between rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-zinc-900/60 backdrop-blur-xl p-5 hover:border-zinc-300 dark:hover:border-white/20 hover:bg-zinc-50 dark:hover:bg-zinc-900/80 transition-all duration-200 block focus:outline-none shadow-xs active:scale-[0.99]"
+                            className="group relative flex flex-col justify-between rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-zinc-900/60 backdrop-blur-xl p-5 hover:border-zinc-300 dark:hover:border-white/20 hover:bg-zinc-50 dark:hover:bg-zinc-900/80 transition-all duration-200 shadow-xs"
                           >
                             <div className="space-y-3">
                               <div className="flex items-center justify-between gap-2">
                                 <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${colorClasses}`}>
                                   {fund.category}
                                 </span>
-                                <span className="text-[10px] font-mono text-zinc-500">ID: {fund.code}</span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleToggleWatchlist(
+                                        watchId,
+                                        "fund",
+                                        fund.code,
+                                        fund.name,
+                                        fund.category
+                                      )
+                                    }
+                                    aria-label={isWatched ? `Remove ${fund.name} from watchlist` : `Save ${fund.name} to watchlist`}
+                                    title={isWatched ? "Saved in Watchlist" : "Save to Watchlist"}
+                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                      isWatched
+                                        ? "bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                                        : "border-zinc-200/80 dark:border-white/[0.08] text-zinc-400 hover:text-zinc-800 dark:hover:text-white"
+                                    }`}
+                                  >
+                                    <Bookmark className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleCompareFund(fund)}
+                                    aria-label={isComparing ? `Remove ${fund.name} from compare` : `Compare ${fund.name}`}
+                                    title={isComparing ? "Added to Compare" : "Compare Fund"}
+                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                      isComparing
+                                        ? "bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400"
+                                        : "border-zinc-200/80 dark:border-white/[0.08] text-zinc-400 hover:text-zinc-800 dark:hover:text-white"
+                                    }`}
+                                  >
+                                    <GitCompareArrows className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               </div>
-                              <div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedFund(fund)}
+                                className="text-left w-full cursor-pointer focus:outline-none"
+                              >
                                 <h3 className="font-semibold text-sm sm:text-base text-zinc-900 dark:text-zinc-200 group-hover:text-blue-600 dark:group-hover:text-white line-clamp-2 tracking-tight transition-colors">
                                   {fund.name}
                                 </h3>
-                                <p className="mt-1 text-[11px] font-medium text-zinc-500">
-                                  AUM: <span className="text-zinc-700 dark:text-zinc-400">{fund.aum}</span>
+                                <p className="mt-1 text-[11px] font-medium text-zinc-500 flex items-center justify-between gap-2">
+                                  <span>
+                                    AUM: <span className="text-zinc-700 dark:text-zinc-400">₹{fund.aum}</span>
+                                  </span>
+                                  <span className="font-mono text-[10px] text-zinc-400">
+                                    {fund.nav_date ? `NAV ${fund.nav_date}` : `ID: ${fund.code}`}
+                                  </span>
                                 </p>
-                              </div>
+                              </button>
                             </div>
 
-                            <div className="mt-5 grid grid-cols-2 gap-2 border-t border-zinc-100 dark:border-white/[0.06] pt-3">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedFund(fund)}
+                              className="mt-5 grid grid-cols-2 gap-2 border-t border-zinc-100 dark:border-white/[0.06] pt-3 text-left cursor-pointer w-full"
+                            >
                               <div>
                                 <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">Direct NAV</p>
                                 <p className="text-base font-bold font-mono text-zinc-900 dark:text-zinc-100 mt-0.5">₹{fund.nav}</p>
@@ -852,8 +1118,8 @@ export function DashboardView() {
                                   {fund.return_3y}% <span className="text-[10px] text-zinc-500 font-normal">3Y</span>
                                 </p>
                               </div>
-                            </div>
-                          </a>
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -1216,6 +1482,20 @@ export function DashboardView() {
         })()}
       </div>
 
-          </div>
+      <FundDetailDialog
+        fund={selectedFund}
+        onClose={() => setSelectedFund(null)}
+        isSaved={selectedFund ? watchlistIds.has(`fund:${selectedFund.code}`) : false}
+        isComparing={selectedFund ? compareCodes.includes(selectedFund.code) : false}
+        onToggleSave={(f) =>
+          handleToggleWatchlist(`fund:${f.code}`, "fund", f.code, f.name, f.category)
+        }
+        onToggleCompare={handleToggleCompareFund}
+        onSimulateSip={() => {
+          setActiveTab("sip");
+          router.push("/dashboard?tab=sip", { scroll: false });
+        }}
+      />
+    </div>
   );
 }

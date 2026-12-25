@@ -28,6 +28,8 @@ export interface MutualFundItem {
   return_1y: number;
   return_3y: number;
   aum: string;
+  nav_date?: string;
+  nav_source?: "live" | "fallback";
 }
 
 export interface CurrencyConfigItem {
@@ -315,26 +317,52 @@ export function calculateSipOutcome(
   principal: number,
   annualReturnPct: number,
   years: number,
-  mode: "sip" | "lumpsum" = "sip"
+  mode: "sip" | "lumpsum" = "sip",
+  stepUpPct = 0,
+  inflationPct = 0
 ) {
-  const r = annualReturnPct / 100;
+  const safePrincipal = Math.max(0, principal);
+  const safeYears = Math.max(1, years);
+  const r = Math.max(0, annualReturnPct) / 100;
+  const monthlyRate = r / 12;
+  const annualStepUp = Math.max(0, stepUpPct) / 100;
+
+  let totalInvested = 0;
+  let maturityValue = 0;
+
   if (mode === "sip") {
-    const i = r / 12;
-    const n = years * 12;
-    const totalInvested = principal * n;
-    const maturityValue = i > 0 ? principal * (((Math.pow(1 + i, n) - 1) / i) * (1 + i)) : totalInvested;
-    return {
-      totalInvested: Math.round(totalInvested),
-      wealthGained: Math.round(maturityValue - totalInvested),
-      maturityValue: Math.round(maturityValue),
-    };
+    if (annualStepUp === 0) {
+      const months = safeYears * 12;
+      totalInvested = safePrincipal * months;
+      maturityValue =
+        monthlyRate > 0
+          ? safePrincipal * (((Math.pow(1 + monthlyRate, months) - 1) / monthlyRate) * (1 + monthlyRate))
+          : totalInvested;
+    } else {
+      let currentMonthly = safePrincipal;
+      for (let yr = 0; yr < safeYears; yr++) {
+        for (let m = 0; m < 12; m++) {
+          totalInvested += currentMonthly;
+          maturityValue = (maturityValue + currentMonthly) * (1 + monthlyRate);
+        }
+        currentMonthly *= 1 + annualStepUp;
+      }
+    }
+  } else {
+    totalInvested = safePrincipal;
+    maturityValue = safePrincipal * Math.pow(1 + r, safeYears);
   }
-  const totalInvested = principal;
-  const maturityValue = principal * Math.pow(1 + r, years);
+
+  const roundedInvested = Math.round(totalInvested);
+  const roundedMaturity = Math.round(maturityValue);
+  const inflationFactor = inflationPct > 0 ? Math.pow(1 + inflationPct / 100, safeYears) : 1;
+  const realMaturityValue = Math.round(maturityValue / inflationFactor);
+
   return {
-    totalInvested: Math.round(totalInvested),
-    wealthGained: Math.round(maturityValue - totalInvested),
-    maturityValue: Math.round(maturityValue),
+    totalInvested: roundedInvested,
+    wealthGained: roundedMaturity - roundedInvested,
+    maturityValue: roundedMaturity,
+    realMaturityValue,
   };
 }
 
@@ -342,18 +370,27 @@ export function buildSipProjections(
   principal: number,
   annualReturnPct: number,
   years: number,
-  mode: "sip" | "lumpsum" = "sip"
+  mode: "sip" | "lumpsum" = "sip",
+  stepUpPct = 0,
+  inflationPct = 0
 ) {
-  const list: Array<{ year: number; invested: number; wealthGained: number; maturity: number }> = [];
+  const list: Array<{
+    year: number;
+    invested: number;
+    wealthGained: number;
+    maturity: number;
+    realMaturity: number;
+  }> = [];
   const step = years <= 5 ? 1 : years <= 15 ? 2 : 5;
   for (let y = 1; y <= years; y++) {
     if (y === 1 || y === years || y % step === 0) {
-      const outcome = calculateSipOutcome(principal, annualReturnPct, y, mode);
+      const outcome = calculateSipOutcome(principal, annualReturnPct, y, mode, stepUpPct, inflationPct);
       list.push({
         year: y,
         invested: outcome.totalInvested,
         wealthGained: outcome.wealthGained,
         maturity: outcome.maturityValue,
+        realMaturity: outcome.realMaturityValue,
       });
     }
   }

@@ -1,0 +1,58 @@
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Scale } from "lucide-react";
+
+export default function TermsPage() {
+  return (
+    <div className="p-4 sm:p-6 lg:p-8 text-foreground font-sans">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+            <Scale className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Terms of Use &amp; Regulatory Disclaimer</h1>
+            <p className="text-xs text-muted-foreground">Operator: Shrikant Kalase • Last updated December 2026</p>
+          </div>
+        </div>
+
+        <Card className="border-border bg-card rounded-2xl">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">1. Not Investment Advice (SEBI / AMFI Disclosure)</CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs sm:text-sm text-muted-foreground space-y-3 leading-relaxed">
+            <p>
+              Artha Wealth is an educational and analytical software utility. Neither Artha Wealth nor Shrikant Kalase is registered with SEBI as an Investment Adviser (RIA) or Research Analyst (RA), nor with AMFI as a Mutual Fund Distributor (ARN).
+            </p>
+            <p>
+              Mutual fund rankings, category sort orders, SIP compounding tables, XIRR calculations, and market views are for personal research only and do not constitute an offer, solicitation, or recommendation to buy, hold, or sell any financial instrument.
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border bg-card rounded-2xl">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">2. Data Accuracy, Delays &amp; Fallback Policy</CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs sm:text-sm text-muted-foreground space-y-3 leading-relaxed">
+            <p>
+              While we integrate public feeds from AMFI/mfapi.in, Yahoo Finance, and Open Exchange Rates, feeds may experience exchange delays (~15 minutes), EOD settlement lag, or rate-limiting. Whenever live equity quotes are unavailable, the UI explicitly indicates a Snapshot Fallback instead of live ticks. Always verify execution prices with your broker, registrar (CAMS/KFintech), or AMC before transacting.
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border bg-card rounded-2xl">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">3. Embeddable Widgets (B2B Terms)</CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+            Free embeddable widgets include visible attribution (&ldquo;Powered by Artha Wealth&rdquo;) and may not be resold or framed without permission for misleading advisory claims. Contact{" "}
+            <a href="mailto:shrikantkalase1998@gmail.com" className="text-blue-600 dark:text-blue-400 underline">
+              shrikantkalase1998@gmail.com
+            </a>{" "}
+            for commercial/white-label licensing.
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
