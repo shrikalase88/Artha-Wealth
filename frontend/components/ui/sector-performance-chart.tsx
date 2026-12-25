@@ -22,7 +22,7 @@ interface SectorPerformanceChartProps {
 export function SectorPerformanceChart({
   data,
   className,
-  statusLabel = "Delayed Quote Feed",
+  statusLabel = "Sector Breakdown",
 }: SectorPerformanceChartProps) {
   const [filter, setFilter] = useState<"all" | "gainers" | "losers">("all");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);

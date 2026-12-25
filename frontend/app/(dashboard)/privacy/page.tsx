@@ -3,8 +3,8 @@ import { Lock } from "lucide-react";
 
 export default function PrivacyPage() {
   return (
-    <div className="p-4 sm:p-6 lg:p-8 text-foreground font-sans">
-      <div className="mx-auto max-w-3xl space-y-6">
+    <div className="text-foreground font-sans">
+      <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
             <Lock className="h-5 w-5" />

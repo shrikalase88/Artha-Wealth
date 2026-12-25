@@ -49,8 +49,8 @@ export default function ContactPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 text-foreground font-sans">
-      <div className="mx-auto max-w-4xl space-y-8">
+    <div className="text-foreground font-sans">
+      <div className="mx-auto max-w-4xl space-y-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">

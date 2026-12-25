@@ -214,32 +214,6 @@ export function DashboardView() {
     return () => window.removeEventListener(STORAGE_CHANGE_EVENT, syncStorage);
   }, []);
 
-  // Broadcast accurate active-tab source/delay metadata to TopBar
-  useEffect(() => {
-    let source = marketSummary?.source || "fallback";
-    let delayNote = marketSummary?.delay_note || "Market Quote Feed";
-
-    if (activeTab === "currency") {
-      source = currencyRates?.source || "fallback";
-      delayNote = currencyRates?.delay_note || "Reference FX Rates";
-    } else if (activeTab === "funds") {
-      const liveNavCount = Array.isArray(topFundsData)
-        ? topFundsData.filter((f: MutualFundItem) => f.nav_source === "live").length
-        : 0;
-      source = liveNavCount > 0 ? "live" : "fallback";
-      delayNote = liveNavCount > 0 ? "AMFI End-of-Day NAV" : "Curated Fund Baseline";
-    } else if (activeTab === "sip") {
-      source = "live";
-      delayNote = "Client-Side Compounding Engine";
-    }
-
-    window.dispatchEvent(
-      new CustomEvent("artha:feed-meta", {
-        detail: { source, delayNote },
-      })
-    );
-  }, [activeTab, marketSummary, currencyRates, topFundsData]);
-
   const handleToggleWatchlist = (
     id: string,
     kind: "fund" | "symbol",
@@ -265,16 +239,6 @@ export function DashboardView() {
   const liveNavDate = Array.isArray(topFunds)
     ? (topFunds.find((f: MutualFundItem) => f.nav_date)?.nav_date ?? null)
     : null;
-  const activeFeedSource =
-    activeTab === "currency"
-      ? currencyRates?.source
-      : activeTab === "funds"
-      ? liveNavDate
-        ? "live"
-        : "fallback"
-      : marketSummary?.source;
-  const isLiveFeed = activeFeedSource === "live";
-  const isPartialFeed = activeFeedSource === "partial";
   const activeTimestampRaw =
     activeTab === "currency"
       ? currencyRates?.as_of || currencyRates?.updated_at
@@ -282,20 +246,20 @@ export function DashboardView() {
   const syncedTimeLabel = activeTimestampRaw
     ? new Date(activeTimestampRaw).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : null;
-  const feedBadgeText =
+  const statusLabel =
     activeTab === "funds"
       ? liveNavDate
-        ? `AMFI EOD • ${liveNavDate}`
-        : "Baseline Snapshot"
+        ? `AMFI NAV • ${liveNavDate}`
+        : "Mutual Funds Overview"
       : activeTab === "currency"
-      ? currencyRates?.delay_note || "Reference FX"
+      ? syncedTimeLabel
+        ? `Updated ${syncedTimeLabel}`
+        : "FX Overview"
       : activeTab === "sip"
-      ? "Local Wealth Planner"
-      : isLiveFeed
-      ? marketSummary?.delay_note || "Market Quotes (~15m)"
-      : isPartialFeed
-      ? "Partial Quotes + Snapshot"
-      : "Snapshot Baseline";
+      ? "Wealth & Goal Planner"
+      : syncedTimeLabel
+      ? `Updated ${syncedTimeLabel}`
+      : "Markets Overview";
 
   // Dismiss splash immediately after mount since fallbackData renders instant UI without blocking
   useEffect(() => {
@@ -419,27 +383,13 @@ export function DashboardView() {
             </nav>
 
             <div className="flex items-center gap-3 text-xs font-mono text-zinc-600 dark:text-zinc-400">
-              <span className="flex items-center gap-1.5" title={marketSummary?.provider || "Data Feed Status"}>
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isLiveFeed
-                      ? "bg-emerald-500 dark:bg-emerald-400"
-                      : isPartialFeed
-                      ? "bg-blue-500 dark:bg-blue-400"
-                      : "bg-amber-500"
-                  }`}
-                />
-                <span>{feedBadgeText}</span>
-                {syncedTimeLabel && activeTab !== "sip" && activeTab !== "funds" && (
-                  <span className="text-zinc-400 dark:text-zinc-500">• As of {syncedTimeLabel}</span>
-                )}
-              </span>
+              <span>{statusLabel}</span>
               <button
                 type="button"
                 onClick={() => handleRefreshAll(true)}
                 disabled={isManualSyncing}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer active:scale-95"
-                title="Force refresh live data"
+                title="Refresh market data"
               >
                 <RefreshCw className={`h-3 w-3 ${isManualSyncing ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`} />
                 <span className="font-sans text-[11px] font-medium">Refresh</span>
@@ -508,11 +458,7 @@ export function DashboardView() {
                         <CardContent className="min-h-[270px] p-3 sm:p-4 flex flex-col justify-center">
                           <SectorPerformanceChart
                             data={marketSummary.sectors}
-                            statusLabel={
-                              marketSummary?.source === "live"
-                                ? marketSummary?.delay_note || "Delayed Market Quotes"
-                                : "Snapshot Baseline"
-                            }
+                            statusLabel="Sector Benchmark"
                             className="w-full"
                           />
                         </CardContent>
@@ -566,7 +512,7 @@ export function DashboardView() {
                         <div className="h-px w-4 bg-zinc-300 dark:bg-zinc-600" /> Major Indices
                       </h3>
                       <span className="text-[11px] font-mono text-zinc-500">
-                        {marketSummary?.delay_note || "Snapshot"} ({currSymbol})
+                        Index Levels ({currSymbol})
                       </span>
                     </div>
 
@@ -656,7 +602,7 @@ export function DashboardView() {
                       </div>
                     ) : marketError ? (
                       <div className="p-6 border border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-300 rounded-2xl text-xs font-mono flex items-center gap-3">
-                        <Activity className="h-4 w-4 stroke-[1.8]" /> Failed to load real-time market indexes. Checking connection...
+                        <Activity className="h-4 w-4 stroke-[1.8]" /> Unable to refresh market indices right now. Retrying...
                       </div>
                     ) : (
                       <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 animate-pulse">

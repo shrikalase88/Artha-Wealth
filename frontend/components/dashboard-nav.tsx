@@ -178,23 +178,11 @@ function DashboardNavContent() {
             </nav>
           </div>
 
-          {/* Sidebar Footer with Theme Switcher & Status */}
-          <div className="pt-6 border-t border-zinc-200/80 dark:border-white/[0.06] space-y-3">
-            {/* Theme Toggle Button */}
+          {/* Sidebar Footer with Theme Switcher */}
+          <div className="pt-6 border-t border-zinc-200/80 dark:border-white/[0.06]">
             <div className="flex items-center justify-between px-1">
               <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Appearance</span>
               <ThemeToggle showLabel={true} />
-            </div>
-
-            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 tracking-tight">Data Policy</p>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono flex items-center gap-1.5 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-blue-400" />
-                  Public Feeds • Delayed
-                </p>
-              </div>
-              <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono">v2.2</span>
             </div>
           </div>
         </div>
@@ -264,7 +252,7 @@ function DashboardNavContent() {
                 <ThemeToggle showLabel={true} />
               </div>
               <p className="text-[11px] text-zinc-500 mt-1 leading-relaxed">
-                Global Stock Markets, Mutual Funds Aggregator, Multi-Currency Forex & Systematic Compounding Engine.
+                Artha Wealth — Markets, Mutual Funds, FX &amp; SIP Planning.
               </p>
             </div>
           </SheetContent>

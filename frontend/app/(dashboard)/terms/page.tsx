@@ -3,8 +3,8 @@ import { Scale } from "lucide-react";
 
 export default function TermsPage() {
   return (
-    <div className="p-4 sm:p-6 lg:p-8 text-foreground font-sans">
-      <div className="mx-auto max-w-3xl space-y-6">
+    <div className="text-foreground font-sans">
+      <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
             <Scale className="h-5 w-5" />
@@ -42,14 +42,14 @@ export default function TermsPage() {
 
         <Card className="border-border bg-card rounded-2xl">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm">3. Embeddable Widgets (B2B Terms)</CardTitle>
+            <CardTitle className="text-sm">3. White-Label &amp; B2B Widgets</CardTitle>
           </CardHeader>
           <CardContent className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            Free embeddable widgets include visible attribution (&ldquo;Powered by Artha Wealth&rdquo;) and may not be resold or framed without permission for misleading advisory claims. Contact{" "}
+            B2B and white-label finance widgets are licensed on an authorized per-domain basis; unauthorized framing of Artha Wealth pages is restricted. Contact{" "}
             <a href="mailto:shrikantkalase1998@gmail.com" className="text-blue-600 dark:text-blue-400 underline">
               shrikantkalase1998@gmail.com
             </a>{" "}
-            for commercial/white-label licensing.
+            for commercial or white-label licensing.
           </CardContent>
         </Card>
       </div>

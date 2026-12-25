@@ -263,9 +263,9 @@ export default function WidgetsPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
                         <ArrowRightLeft className="h-3.5 w-3.5 text-blue-500" />
-                        Live Reference FX Converter
+                        Currency FX Converter
                       </span>
-                      <span className="text-[10px] font-mono opacity-65">Open Exchange Reference</span>
+                      <span className="text-[10px] font-mono opacity-65">Daily FX Rates</span>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className={`p-3 rounded-xl border ${isDarkPreview ? "bg-zinc-900/80 border-white/10" : "bg-white border-zinc-200"}`}>
