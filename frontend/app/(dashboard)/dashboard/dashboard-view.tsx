@@ -30,6 +30,7 @@ import {
 import { MarketMoversCard } from "@/components/ui/market-movers-card";
 import {
   BASE_CURRENCIES,
+  BASELINE_DATA_AS_OF,
   CURRENCY_PAIR_CONFIG,
   DEFAULT_TOP_FUNDS,
   FX_SNAPSHOT_AS_OF,
@@ -38,6 +39,7 @@ import {
   MutualFundItem,
   REGIONAL_MARKET_CONFIGS,
 } from "@/lib/market-config";
+import { DataProvenanceBar } from "@/components/data-provenance-bar";
 import {
   getCompareFundCodes,
   getWatchlist,
@@ -52,12 +54,6 @@ const SipCalculatorPanel = dynamic(
   () => import("@/components/sip-calculator-panel").then((m) => m.SipCalculatorPanel),
   { ssr: false }
 );
-
-const rawBackend = (process.env.NEXT_PUBLIC_BACKEND_URL || "").trim().replace(/\/+$/, "");
-const BACKEND_URL =
-  rawBackend && !rawBackend.includes("localhost") && !rawBackend.includes("127.0.0.1")
-    ? rawBackend
-    : "";
 
 export function DashboardView() {
   const router = useRouter();
@@ -129,14 +125,35 @@ export function DashboardView() {
     }
   }, []);
 
-  // Resilient market details fetcher using explicit fallback metadata
+  // Explicit baseline fallback metadata (never stamps current time on fallback data)
   const fallbackSummary = {
     ...REGIONAL_MARKET_CONFIGS[selectedMarketRegion],
     source: "fallback" as const,
-    provider: "Market Quotes",
-    delay_note: "",
-    as_of: null as string | null,
-    updated_at: null as string | null,
+    is_fallback: true,
+    provider: "Baseline Snapshot (Syncing live quotes...)",
+    delay_note: "Fallback Data — Syncing Live Feed",
+    as_of: BASELINE_DATA_AS_OF,
+    updated_at: BASELINE_DATA_AS_OF,
+  };
+
+  const fallbackCurrency = {
+    rates: CURRENCY_PAIR_CONFIG,
+    source: "fallback" as const,
+    is_fallback: true,
+    provider: "Baseline Snapshot (Syncing FX rates...)",
+    delay_note: "Fallback FX — Syncing Live Feed",
+    as_of: BASELINE_DATA_AS_OF,
+    updated_at: BASELINE_DATA_AS_OF,
+  };
+
+  const fallbackFundsEnvelope = {
+    funds: DEFAULT_TOP_FUNDS,
+    source: "fallback" as const,
+    is_fallback: true,
+    provider: "Verified AMFI Baseline Master",
+    delay_note: "Baseline Master (Syncing AMFI NAVs...)",
+    as_of: BASELINE_DATA_AS_OF,
+    updated_at: BASELINE_DATA_AS_OF,
   };
 
   const fetcher = async (url: string) => {
@@ -152,37 +169,27 @@ export function DashboardView() {
     dedupingInterval: 15000,
   };
 
-  const summaryUrl = `${BACKEND_URL}/api/v1/market/summary?region=${selectedMarketRegion}`;
-  const currencyUrl = activeTab === "currency" ? `${BACKEND_URL}/api/v1/market/currency` : null;
-  const fundsUrl = activeTab === "funds" ? `${BACKEND_URL}/api/v1/market/top-funds` : null;
+  // Always query same-origin Next.js API routes so external env vars cannot serve stale Python snapshots
+  const summaryUrl = `/api/v1/market/summary?region=${selectedMarketRegion}`;
+  const currencyUrl = "/api/v1/market/currency";
+  const fundsUrl = "/api/v1/market/top-funds";
 
   const { data: marketSummary, error: marketSummaryError, mutate: mutateSummary } = useSWR(
     summaryUrl,
     fetcher,
-    { refreshInterval: 30000, fallbackData: fallbackSummary, ...swrFastOptions }
+    { refreshInterval: 120000, fallbackData: fallbackSummary, ...swrFastOptions }
   );
 
   const { data: currencyRates, mutate: mutateCurrency } = useSWR(
     currencyUrl,
     fetcher,
-    {
-      refreshInterval: 60000,
-      fallbackData: {
-        rates: CURRENCY_PAIR_CONFIG,
-        source: "fallback" as const,
-        provider: "Open Exchange Rates",
-        delay_note: "Daily Reference FX Rate",
-        as_of: FX_SNAPSHOT_AS_OF,
-        updated_at: FX_SNAPSHOT_AS_OF,
-      },
-      ...swrFastOptions,
-    }
+    { refreshInterval: 300000, fallbackData: fallbackCurrency, ...swrFastOptions }
   );
 
-  const { data: topFundsData, isLoading: fundsLoading, mutate: mutateFunds } = useSWR(
+  const { data: topFundsPayload, isLoading: fundsLoading, mutate: mutateFunds } = useSWR(
     fundsUrl,
     fetcher,
-    { refreshInterval: 120000, fallbackData: DEFAULT_TOP_FUNDS, ...swrFastOptions }
+    { refreshInterval: 600000, fallbackData: fallbackFundsEnvelope, ...swrFastOptions }
   );
 
   const [isManualSyncing, setIsManualSyncing] = useState(false);
@@ -191,25 +198,15 @@ export function DashboardView() {
     setIsManualSyncing(true);
     try {
       const jobs: Promise<unknown>[] = [
-        fetcher(`${summaryUrl}${summaryUrl.includes("?") ? "&" : "?"}fresh=1`).then((d) =>
-          mutateSummary(d, { revalidate: false })
-        ),
+        fetcher(`${summaryUrl}&fresh=1`).then((d) => mutateSummary(d, { revalidate: false })),
+        fetcher(`${currencyUrl}?fresh=1`).then((d) => mutateCurrency(d, { revalidate: false })),
+        fetcher(`${fundsUrl}?fresh=1`).then((d) => mutateFunds(d, { revalidate: false })),
       ];
-      if (currencyUrl) {
-        jobs.push(
-          fetcher(`${currencyUrl}?fresh=1`).then((d) => mutateCurrency(d, { revalidate: false }))
-        );
-      }
-      if (fundsUrl) {
-        jobs.push(
-          fetcher(`${fundsUrl}?fresh=1`).then((d) => mutateFunds(d, { revalidate: false }))
-        );
-      }
       const results = await Promise.allSettled(jobs);
       if (showToast) {
         const anyFailed = results.some((r) => r.status === "rejected");
         if (anyFailed) toast.info("Some feeds could not be refreshed right now.");
-        else toast.success("Market data refreshed");
+        else toast.success("Market, FX, and AMFI NAV feeds refreshed");
       }
     } finally {
       setIsManualSyncing(false);
@@ -224,7 +221,10 @@ export function DashboardView() {
     return () => window.removeEventListener("artha:refresh", onRefresh);
   }, [handleRefreshAll]);
 
-  const topFunds = topFundsData || DEFAULT_TOP_FUNDS;
+  const topFunds: MutualFundItem[] = Array.isArray(topFundsPayload)
+    ? topFundsPayload
+    : topFundsPayload?.funds || DEFAULT_TOP_FUNDS;
+  const topFundsMeta = !Array.isArray(topFundsPayload) ? topFundsPayload : null;
   const marketError = !!marketSummaryError && !marketSummary;
   const [selectedFund, setSelectedFund] = useState<MutualFundItem | null>(null);
   const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
@@ -408,20 +408,25 @@ export function DashboardView() {
           <div className="relative z-20 flex items-center w-full max-w-full my-2 overflow-hidden bg-white/95 dark:bg-[#09090b]/95 border-y border-zinc-200 dark:border-[#27272a] shadow-xs dark:shadow-lg backdrop-blur-xl">
             <div
               className={`flex shrink-0 items-center gap-1.5 z-20 bg-white dark:bg-[#09090b] px-4 py-2.5 text-[11px] sm:text-xs font-bold tracking-wider uppercase border-r border-zinc-200 dark:border-[#27272a] shadow-xs dark:shadow-md ${
-                isMarketOpen
+                marketSummary?.is_fallback
+                  ? "text-amber-600 dark:text-amber-400"
+                  : isMarketOpen
                   ? "text-emerald-600 dark:text-emerald-400"
                   : "text-zinc-600 dark:text-zinc-400"
               }`}
               title={
-                isMarketOpen
+                marketSummary?.is_fallback
+                  ? "Fallback snapshot — live quotes unavailable"
+                  : isMarketOpen
                   ? "Market Live (delayed quotes)"
                   : marketClosedDate
                   ? `Data based on close: ${marketClosedDate}`
                   : "Data based on last market close"
               }
             >
-              <Activity className={`h-3.5 w-3.5 ${isMarketOpen ? "animate-pulse" : ""}`} />
-              <span>{tickerBadgeLabel}</span>
+              <Activity className={`h-3.5 w-3.5 ${!marketSummary?.is_fallback && isMarketOpen ? "animate-pulse" : ""}`} />
+              <span>{marketSummary?.is_fallback ? "Fallback Data" : tickerBadgeLabel}</span>
+            </div>
             </div>
 
             <div className="overflow-hidden flex-1 relative flex items-center">
@@ -534,6 +539,13 @@ export function DashboardView() {
         {/* -------------------- TAB 2: SHAREMARKET VIEW -------------------- */}
         {activeTab === "market" && (
           <div className="space-y-6 animate-fade-in-up">
+            <DataProvenanceBar
+              source={marketSummary?.source}
+              isFallback={marketSummary?.is_fallback}
+              provider={marketSummary?.provider}
+              delayNote={marketSummary?.delay_note}
+              asOf={marketSummary?.as_of}
+            />
             {/* Regional Selector Sub-Options Bar - Apple/Google Segmented Pill Design */}
             <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible pb-1 pt-1.5 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
               {[
@@ -998,6 +1010,16 @@ export function DashboardView() {
 
               return (
                 <div className="space-y-6">
+                  <DataProvenanceBar
+                    source={topFundsMeta?.source || (liveNavDate ? "live" : "fallback")}
+                    isFallback={topFundsMeta?.is_fallback ?? !liveNavDate}
+                    provider={topFundsMeta?.provider || "AMFI India Master"}
+                    delayNote={
+                      topFundsMeta?.delay_note ||
+                      (liveNavDate ? `AMFI Official EOD NAV (${liveNavDate})` : "Baseline AMFI Master")
+                    }
+                    asOf={topFundsMeta?.as_of || BASELINE_DATA_AS_OF}
+                  />
                   {/* Category Filter Pills Bar + Annual Return Sort Toggle */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible pb-1 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
@@ -1362,6 +1384,13 @@ export function DashboardView() {
 
           return (
             <div className="space-y-6 animate-fade-in-up">
+              <DataProvenanceBar
+                source={currencyRates?.source}
+                isFallback={currencyRates?.is_fallback}
+                provider={currencyRates?.provider}
+                delayNote={currencyRates?.delay_note}
+                asOf={currencyRates?.as_of}
+              />
               {/* Regional/Base Currency Quick Selector Bar - Apple/Google Segmented Design */}
               <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible pb-1 pt-1 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
                 {CURRENCIES.map((c) => {

@@ -36,15 +36,25 @@ import { toast } from "sonner";
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
 
 export default function PortfolioPage() {
-  const { data: fundsData } = useSWR<MutualFundItem[]>("/api/v1/market/top-funds", fetcher, {
-    fallbackData: DEFAULT_TOP_FUNDS,
-    revalidateOnFocus: false,
-  });
+  const { data: fundsPayload } = useSWR<MutualFundItem[] | { funds?: MutualFundItem[] }>(
+    "/api/v1/market/top-funds",
+    fetcher,
+    {
+      fallbackData: DEFAULT_TOP_FUNDS,
+      revalidateOnFocus: false,
+    }
+  );
   const { data: indiaMarket } = useSWR("/api/v1/market/summary?region=india", fetcher, {
     revalidateOnFocus: false,
   });
 
-  const funds = useMemo(() => fundsData || DEFAULT_TOP_FUNDS, [fundsData]);
+  const funds = useMemo(
+    () =>
+      Array.isArray(fundsPayload)
+        ? fundsPayload
+        : fundsPayload?.funds || DEFAULT_TOP_FUNDS,
+    [fundsPayload]
+  );
 
   const [watchlist, setWatchlist] = useState<WatchlistEntry[]>([]);
   const [holdings, setHoldings] = useState<PortfolioHolding[]>([]);

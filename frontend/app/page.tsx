@@ -4,32 +4,14 @@ import { ArthaBrandIcon } from "@/components/brand-icon";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SiteFooter } from "@/components/site-footer";
 import { WaitlistForm } from "@/components/waitlist-form";
+import { calculateSipOutcome } from "@/lib/market-config";
+import { getLiveCurrencyRates, getLiveTopFundsEnvelope } from "@/lib/market-server";
 
-const PREVIEW_FUNDS = [
-  {
-    name: "Motilal Oswal Midcap Fund",
-    meta: "Motilal Oswal · #127042",
-    nav: "₹120.24",
-    cagr: "14.3% 3Y",
-    asOf: "24 Dec",
-  },
-  {
-    name: "Parag Parikh Flexi Cap Fund",
-    meta: "PPFAS · #122639",
-    nav: "₹95.64",
-    cagr: "11.2% 3Y",
-    asOf: "24 Dec",
-  },
-  {
-    name: "HDFC Mid Cap Fund",
-    meta: "HDFC · #118989",
-    nav: "₹230.81",
-    cagr: "13.4% 3Y",
-    asOf: "24 Dec",
-  },
-];
+export const revalidate = 300;
 
-const MODULES = [
+const FEATURED_CODES = ["127042", "122639", "118989"];
+
+const BASE_MODULES = [
   {
     index: "01",
     title: "Global Markets",
@@ -40,14 +22,14 @@ const MODULES = [
   {
     index: "02",
     title: "Mutual Funds",
-    desc: "57 audited Direct Growth schemes with AMC metadata, ISIN, 30-update AMFI NAV curves, trailing 1Y/3Y CAGRs, and 3-fund comparison.",
+    desc: "AMFI-verified Direct Growth schemes with AMC metadata, ISIN, 30-update AMFI NAV curves, trailing 1Y/3Y CAGRs, and 3-fund comparison.",
     href: "/dashboard?tab=funds",
     cta: "Browse Funds",
   },
   {
     index: "03",
     title: "Currency Exchange",
-    desc: "11-currency cross converter backed by daily reference FX rates from Open Exchange Rates, stamped with exact update time.",
+    desc: "11-currency cross converter backed by ECB (Frankfurter) & Open Exchange Rates, stamped with exact update time.",
     href: "/dashboard?tab=currency",
     cta: "Convert FX",
   },
@@ -60,7 +42,28 @@ const MODULES = [
   },
 ];
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const [fundsEnvelope, currencyEnvelope] = await Promise.all([
+    getLiveTopFundsEnvelope(false),
+    getLiveCurrencyRates(false),
+  ]);
+
+  const featuredFunds = FEATURED_CODES.map((code) =>
+    fundsEnvelope.funds.find((f) => f.code === code)
+  ).filter((f): f is NonNullable<typeof f> => Boolean(f));
+
+  const usdPair = currencyEnvelope.rates.find((r) => r.short === "USD");
+  const usdInrPrice = usdPair?.price ?? 92.89;
+  const sip5y = calculateSipOutcome(10000, 12, 5, "sip");
+  const modules = BASE_MODULES.map((m) =>
+    m.index === "02"
+      ? {
+          ...m,
+          desc: `${fundsEnvelope.funds.length} AMFI-verified Direct Growth schemes with AMC metadata, ISIN, 30-update AMFI NAV curves, trailing 1Y/3Y CAGRs, and 3-fund comparison.`,
+        }
+      : m
+  );
+
   return (
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col">
       {/* Header */}
@@ -145,15 +148,15 @@ export default function LandingPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <span>AMFI / mfapi.in EOD</span>
+                <span>AMFI NAVAll EOD</span>
                 <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                <span>Open Exchange Rates</span>
+                <span>ECB &amp; Open Exchange Rates</span>
                 <span className="text-zinc-300 dark:text-zinc-700">·</span>
                 <span>Local-first, no login required</span>
               </div>
             </div>
 
-            {/* Right: Authentic Product Snapshot Card */}
+            {/* Right: Authentic Product Snapshot Card synced from single server master */}
             <div className="lg:col-span-6">
               <div className="rounded-2xl border border-zinc-200/90 dark:border-white/[0.1] bg-white dark:bg-zinc-950/90 shadow-lg shadow-zinc-900/[0.04] dark:shadow-black/50 overflow-hidden">
                 {/* Panel Header */}
@@ -162,16 +165,21 @@ export default function LandingPage() {
                     Workspace Snapshot
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-[10.5px] font-mono text-zinc-500 dark:text-zinc-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    AMFI EOD · 24 Dec 2026
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        fundsEnvelope.is_fallback ? "bg-amber-500" : "bg-emerald-500"
+                      }`}
+                    />
+                    {fundsEnvelope.is_fallback ? "Baseline Master" : "AMFI EOD"} ·{" "}
+                    {featuredFunds[0]?.nav_date || "24-12-2026"}
                   </span>
                 </div>
 
                 {/* Funds List */}
                 <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
-                  {PREVIEW_FUNDS.map((fund) => (
+                  {featuredFunds.map((fund) => (
                     <Link
-                      key={fund.name}
+                      key={fund.code}
                       href="/dashboard?tab=funds"
                       className="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] transition-colors"
                     >
@@ -180,15 +188,15 @@ export default function LandingPage() {
                           {fund.name}
                         </p>
                         <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
-                          {fund.meta}
+                          {(fund.amc || fund.fund_house || "AMFI").replace(" Mutual Fund", "")} · #{fund.code}
                         </p>
                       </div>
                       <div className="text-right shrink-0 font-mono">
                         <p className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white tabular-nums">
-                          {fund.nav}
+                          ₹{fund.nav.toFixed(2)}
                         </p>
                         <p className="text-[10.5px] text-emerald-600 dark:text-emerald-400">
-                          {fund.cagr} · {fund.asOf}
+                          {fund.return_3y}% 3Y · {fund.nav_date || "24-12-2026"}
                         </p>
                       </div>
                     </Link>
@@ -202,13 +210,13 @@ export default function LandingPage() {
                     className="p-4 hover:bg-zinc-100/60 dark:hover:bg-white/[0.02] transition-colors"
                   >
                     <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
-                      USD / INR · Daily Ref
+                      USD / INR · {currencyEnvelope.is_fallback ? "Baseline Fallback" : "Daily Ref"}
                     </p>
                     <p className="text-lg font-bold font-mono text-zinc-900 dark:text-white mt-1 tabular-nums">
-                      ₹92.95
+                      ₹{usdInrPrice.toFixed(2)}
                     </p>
                     <p className="text-[10px] font-mono text-zinc-500 mt-0.5">
-                      Open Exchange Rates
+                      {currencyEnvelope.provider}
                     </p>
                   </Link>
                   <Link
@@ -219,7 +227,7 @@ export default function LandingPage() {
                       5Y SIP · ₹10k/mo @ 12%
                     </p>
                     <p className="text-lg font-bold font-mono text-zinc-900 dark:text-white mt-1 tabular-nums">
-                      ₹8,24,864
+                      ₹{sip5y.maturityValue.toLocaleString("en-IN")}
                     </p>
                     <p className="text-[10px] font-mono text-zinc-500 mt-0.5">
                       Illustrative · pre-tax
@@ -248,7 +256,7 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-x-10">
-            {MODULES.map((mod) => (
+            {modules.map((mod) => (
               <Link
                 key={mod.index}
                 href={mod.href}

@@ -91,7 +91,13 @@ export function FundDetailDialog({
   };
 
   const activeFund = detail?.fund
-    ? { ...fund, ...detail.fund, aum: fund?.aum || detail.fund.aum }
+    ? {
+        ...fund,
+        ...detail.fund,
+        isin: detail.fund.isin || fund?.isin,
+        amc: detail.fund.amc || fund?.amc,
+        aum: fund?.aum || detail.fund.aum,
+      }
     : fund;
 
   const isPositive = (activeFund?.change ?? 0) >= 0;
@@ -172,8 +178,10 @@ export function FundDetailDialog({
                 {activeFund.name}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {detail?.scheme_meta?.fund_house || activeFund.fund_house || "Direct Plan • Growth"}
-                {detail?.scheme_meta?.isin_growth ? ` • ISIN ${detail.scheme_meta.isin_growth}` : ""}
+                {detail?.scheme_meta?.fund_house || activeFund.fund_house || activeFund.amc || "Direct Plan • Growth"}
+                {(detail?.scheme_meta?.isin_growth || activeFund.isin)
+                  ? ` • ISIN ${detail?.scheme_meta?.isin_growth || activeFund.isin}`
+                  : ""}
               </p>
             </div>
 

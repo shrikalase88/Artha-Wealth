@@ -87,6 +87,6 @@ def test_refresh_market_cache_deduplicates_symbols_and_uses_narrow_mfapi_window(
     assert len(seen_tickers) == len({s for s, _ in seen_tickers})
     # FX symbols get 4 decimal places
     assert ("JPYINR=X", 4) in seen_tickers
-    # All 57 MFAPI fetches use startDate window instead of multi-year history
-    assert len(seen_mf_urls) == 57
+    # All master MFAPI fetches use startDate window instead of multi-year history
+    assert len(seen_mf_urls) == len(market_service._get_default_top_funds())
     assert all("?startDate=" in u for u in seen_mf_urls)
