@@ -421,10 +421,6 @@ export async function getLiveMarketSummary(regionParam: string, fresh = false) {
             price: q.price,
             change: q.change,
             change_pct: q.change_pct,
-            ...item,
-            price: q.price,
-            change: q.change,
-            change_pct: q.change_pct,
             quote_source: q.sourceEngine,
             as_of: q.marketTimeIso,
           }
@@ -432,7 +428,6 @@ export async function getLiveMarketSummary(regionParam: string, fresh = false) {
             ...item,
             quote_source: "fallback" as const,
             as_of: BASELINE_DATA_AS_OF,
-          };
           };
     });
 
@@ -752,7 +747,6 @@ export async function getLiveTopFundsEnvelope(fresh = false) {
 export async function getLiveTopFunds(fresh = false): Promise<MutualFundItem[]> {
   const envelope = await getLiveTopFundsEnvelope(fresh);
   return envelope.funds;
-}
 }
 
 export async function getFundHistoryDetail(code: string) {

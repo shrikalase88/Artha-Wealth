@@ -427,7 +427,6 @@ export function DashboardView() {
               <Activity className={`h-3.5 w-3.5 ${!marketSummary?.is_fallback && isMarketOpen ? "animate-pulse" : ""}`} />
               <span>{marketSummary?.is_fallback ? "Fallback Data" : tickerBadgeLabel}</span>
             </div>
-            </div>
 
             <div className="overflow-hidden flex-1 relative flex items-center">
               <div 
