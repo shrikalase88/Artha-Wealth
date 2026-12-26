@@ -523,17 +523,17 @@ export async function getLiveCurrencyRates(fresh = false) {
     if (perInr !== null) {
       livePairs++;
       const inrPrice = roundTo(1 / perInr, 4);
-      const change = roundTo(inrPrice - pair.price, 4);
-      const change_pct = pair.price > 0 ? roundTo((change / pair.price) * 100, 2) : 0;
+      const src = typeof ecbVal === "number" && ecbVal > 0 ? "ecb" : "open-er";
       return {
         ...pair,
         price: inrPrice,
-        change,
-        change_pct,
-        quote_source: (typeof ecbVal === "number" && ecbVal > 0 ? "ecb" : "open-er") as string,
+        change: null,
+        change_pct: null,
+        quote_source: src,
+        rate_source: "reference" as const,
       };
     }
-    return { ...pair, quote_source: "fallback" };
+    return { ...pair, change: null, change_pct: null, quote_source: "fallback", rate_source: "fallback" as const };
   });
 
   const is_fallback = livePairs === 0;
