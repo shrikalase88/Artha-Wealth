@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Bookmark,
   Calculator,
   GitCompareArrows,
@@ -9,7 +10,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
-import { MutualFundItem, calculateSipOutcome } from "@/lib/market-config";
+import { MutualFundItem, calculateSipOutcome, isNavStale } from "@/lib/market-config";
 
 interface FundHistoryPoint {
   date: string;
@@ -26,6 +27,7 @@ interface FundDetailApiResponse {
   };
   history: FundHistoryPoint[];
   source: string;
+  as_of?: string | null;
 }
 
 interface FundDetailDialogProps {
@@ -93,6 +95,8 @@ export function FundDetailDialog({
     : fund;
 
   const isPositive = (activeFund?.change ?? 0) >= 0;
+  const isFallback = activeFund?.nav_source === "fallback";
+  const isStale = Boolean(activeFund && isNavStale(activeFund.nav_date));
   const illustrativeAssumedRate = Math.min(15, Math.max(8, activeFund?.return_3y ?? 12));
   const illustrative5Y = useMemo(
     () => (activeFund ? calculateSipOutcome(10000, illustrativeAssumedRate, 5, "sip") : null),
@@ -157,12 +161,18 @@ export function FundDetailDialog({
                     NAV as of {activeFund.nav_date}
                   </span>
                 )}
+                {(isFallback || isStale) && (
+                  <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                    <AlertTriangle className="h-3 w-3" />
+                    {isFallback ? "Cached Snapshot" : "Stale NAV"}
+                  </span>
+                )}
               </div>
               <h1 id={titleId} className="text-lg sm:text-xl font-bold tracking-tight text-zinc-900 dark:text-white">
                 {activeFund.name}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {detail?.scheme_meta?.fund_house || "Direct Plan • Growth"}
+                {detail?.scheme_meta?.fund_house || activeFund.fund_house || "Direct Plan • Growth"}
                 {detail?.scheme_meta?.isin_growth ? ` • ISIN ${detail.scheme_meta.isin_growth}` : ""}
               </p>
             </div>
@@ -180,7 +190,9 @@ export function FundDetailDialog({
           {/* Core Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-white/[0.06]">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Direct NAV</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                {isFallback ? "Cached NAV" : "AMFI EOD NAV"}
+              </p>
               <p className="text-lg font-mono font-bold mt-0.5">₹{activeFund.nav}</p>
               <span
                 className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold ${
@@ -195,10 +207,16 @@ export function FundDetailDialog({
 
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-white/[0.06]">
               <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">1Y Trailing</p>
-              <p className="text-lg font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+              <p
+                className={`text-lg font-mono font-bold mt-0.5 ${
+                  (activeFund.return_1y ?? 0) < 0
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
                 {activeFund.return_1y ?? "—"}%
               </p>
-              <p className="text-[10px] text-zinc-500">Benchmark data</p>
+              <p className="text-[10px] text-zinc-500">AMFI NAV history</p>
             </div>
 
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-white/[0.06]">
@@ -208,20 +226,20 @@ export function FundDetailDialog({
             </div>
 
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-white/[0.06]">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Fund AUM</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Est. AUM</p>
               <p className="text-lg font-mono font-bold mt-0.5">₹{activeFund.aum}</p>
-              <p className="text-[10px] text-zinc-500">Direct + Regular</p>
+              <p className="text-[10px] text-zinc-500">Curated ref.</p>
             </div>
           </div>
 
           {/* 30-Session NAV Trend */}
           <div className="p-4 rounded-xl border border-zinc-200/90 dark:border-white/[0.08] bg-zinc-50/60 dark:bg-zinc-900/40 space-y-2">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-zinc-800 dark:text-zinc-200">
                 Recent AMFI NAV Curve (Last 30 Updates)
               </span>
-              <span className="text-[10px] font-mono text-zinc-500">
-                {detail?.source || "Loading AMFI feed..."}
+              <span className="text-[10px] font-mono text-zinc-500 text-right">
+                {detail?.source || "Loading AMFI / mfapi.in..."}
               </span>
             </div>
 

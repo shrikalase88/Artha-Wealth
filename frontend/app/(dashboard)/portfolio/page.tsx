@@ -15,7 +15,8 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { DEFAULT_TOP_FUNDS, MutualFundItem } from "@/lib/market-config";
+import { DEFAULT_TOP_FUNDS, isNavStale, MutualFundItem } from "@/lib/market-config";
+import { WaitlistForm } from "@/components/waitlist-form";
 import {
   calculateXirr,
   deleteSipPlan,
@@ -286,7 +287,7 @@ export default function PortfolioPage() {
             <CardHeader className="pb-3 border-b border-zinc-100 dark:border-white/[0.06]">
               <CardTitle className="text-sm font-semibold">Add Mutual Fund Holding</CardTitle>
               <CardDescription className="text-xs">
-                Track units &amp; compute live valuation + annualized XIRR locally
+                Track units &amp; compute AMFI EOD valuation + annualized XIRR locally
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-4">
@@ -375,20 +376,30 @@ export default function PortfolioPage() {
             <CardContent className="p-0">
               {holdings.length === 0 ? (
                 <p className="p-6 text-xs text-muted-foreground text-center">
-                  No holdings added yet. Add a scheme above to see live AMFI valuation &amp; XIRR.
+                  No holdings added yet. Add a scheme above to see AMFI EOD valuation &amp; XIRR.
                 </p>
               ) : (
                 <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
                   {holdings.map((h) => {
-                    const liveNav = funds.find((f) => f.code === h.code)?.nav ?? 0;
+                    const fundObj = funds.find((f) => f.code === h.code);
+                    const liveNav = fundObj?.nav ?? 0;
                     const currVal = liveNav > 0 ? h.units * liveNav : h.investedAmount;
                     const gain = currVal - h.investedAmount;
+                    const navStale = fundObj?.nav_source === "fallback" || isNavStale(fundObj?.nav_date);
                     return (
                       <div key={h.id} className="p-4 flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-semibold truncate">{h.name}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs sm:text-sm font-semibold truncate">{h.name}</p>
+                            {navStale && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 text-[9.5px] font-mono font-semibold">
+                                {fundObj?.nav_source === "fallback" ? "Snapshot" : "Stale"}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
-                            {h.units} units @ NAV ₹{liveNav} • Since {h.purchaseDate}
+                            {h.units} units @ NAV ₹{liveNav}
+                            {fundObj?.nav_date ? ` (${fundObj.nav_date})` : ""} • Since {h.purchaseDate}
                           </p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
@@ -466,7 +477,7 @@ export default function PortfolioPage() {
                 Watchlist &amp; Target Alerts ({watchlist.length})
               </CardTitle>
               <CardDescription className="text-xs">
-                Set target NAV/price triggers checked automatically when feeds sync
+                Browser-only checks when you open Artha Wealth — no email/push delivery yet on the free plan.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-4 space-y-3">
@@ -532,6 +543,17 @@ export default function PortfolioPage() {
                   );
                 })
               )}
+
+              <div className="pt-3 border-t border-zinc-200/80 dark:border-white/[0.06] space-y-2">
+                <p className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                  Want background email or push alerts?
+                </p>
+                <WaitlistForm
+                  sourceLabel="Portfolio Watchlist — Email/Push Alert Delivery Beta"
+                  buttonText="Join Alert Beta"
+                  compact
+                />
+              </div>
             </CardContent>
           </Card>
 

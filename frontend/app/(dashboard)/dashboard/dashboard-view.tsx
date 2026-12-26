@@ -32,6 +32,8 @@ import {
   BASE_CURRENCIES,
   CURRENCY_PAIR_CONFIG,
   DEFAULT_TOP_FUNDS,
+  FX_SNAPSHOT_AS_OF,
+  isNavStale,
   MarketRegion,
   MutualFundItem,
   REGIONAL_MARKET_CONFIGS,
@@ -125,8 +127,15 @@ export function DashboardView() {
     }
   }, []);
 
-  // Resilient live market details fetcher using shared fallback configs
-  const fallbackSummary = REGIONAL_MARKET_CONFIGS[selectedMarketRegion];
+  // Resilient market details fetcher using explicit fallback metadata
+  const fallbackSummary = {
+    ...REGIONAL_MARKET_CONFIGS[selectedMarketRegion],
+    source: "fallback" as const,
+    provider: "Artha Snapshot Baseline",
+    delay_note: "Cached Snapshot (Loading Feed)",
+    as_of: null as string | null,
+    updated_at: null as string | null,
+  };
 
   const fetcher = async (url: string) => {
     const res = await fetch(url);
@@ -154,7 +163,18 @@ export function DashboardView() {
   const { data: currencyRates, mutate: mutateCurrency } = useSWR(
     currencyUrl,
     fetcher,
-    { refreshInterval: 60000, fallbackData: { rates: CURRENCY_PAIR_CONFIG }, ...swrFastOptions }
+    {
+      refreshInterval: 60000,
+      fallbackData: {
+        rates: CURRENCY_PAIR_CONFIG,
+        source: "fallback" as const,
+        provider: "Artha Reference Snapshot",
+        delay_note: "Cached Reference Snapshot",
+        as_of: FX_SNAPSHOT_AS_OF,
+        updated_at: FX_SNAPSHOT_AS_OF,
+      },
+      ...swrFastOptions,
+    }
   );
 
   const { data: topFundsData, isLoading: fundsLoading, mutate: mutateFunds } = useSWR(
@@ -183,8 +203,12 @@ export function DashboardView() {
           fetcher(`${fundsUrl}?fresh=1`).then((d) => mutateFunds(d, { revalidate: false }))
         );
       }
-      await Promise.allSettled(jobs);
-      if (showToast) toast.success("Live market data synced");
+      const results = await Promise.allSettled(jobs);
+      if (showToast) {
+        const anyFailed = results.some((r) => r.status === "rejected");
+        if (anyFailed) toast.info("Showing cached snapshot — some upstream feeds were unavailable.");
+        else toast.success("Market data refreshed");
+      }
     } finally {
       setIsManualSyncing(false);
     }
@@ -236,30 +260,93 @@ export function DashboardView() {
     toast.success(res.added ? `Added ${fund.name} to Compare` : `Removed ${fund.name} from Compare`);
   };
 
+  const marketSource = (marketSummary?.source || "fallback") as "live" | "partial" | "fallback";
+  const fxSource = (currencyRates?.source || "fallback") as "live" | "reference" | "fallback";
+  const liveFundsCount = Array.isArray(topFunds)
+    ? topFunds.filter((f: MutualFundItem) => f.nav_source === "live").length
+    : 0;
+  const totalFundsCount = Array.isArray(topFunds) ? topFunds.length : 0;
+  const fundsFeedSource: "live" | "partial" | "fallback" =
+    liveFundsCount === 0
+      ? "fallback"
+      : liveFundsCount >= totalFundsCount
+      ? "live"
+      : "partial";
   const liveNavDate = Array.isArray(topFunds)
-    ? (topFunds.find((f: MutualFundItem) => f.nav_date)?.nav_date ?? null)
+    ? (topFunds.find((f: MutualFundItem) => f.nav_source === "live" && f.nav_date)?.nav_date ??
+      topFunds.find((f: MutualFundItem) => f.nav_date)?.nav_date ??
+      null)
     : null;
-  const activeTimestampRaw =
-    activeTab === "currency"
-      ? currencyRates?.as_of || currencyRates?.updated_at
-      : marketSummary?.as_of || marketSummary?.updated_at;
-  const syncedTimeLabel = activeTimestampRaw
-    ? new Date(activeTimestampRaw).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : null;
-  const statusLabel =
+
+  const formatTimestamp = (iso?: string | null) => {
+    if (!iso) return null;
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return null;
+    return `${dt.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })} IST`;
+  };
+
+  const marketAsOfLabel = formatTimestamp(marketSummary?.as_of || marketSummary?.updated_at);
+  const fxAsOfLabel = formatTimestamp(currencyRates?.as_of || currencyRates?.updated_at);
+
+  const activeFeedMeta =
     activeTab === "funds"
-      ? liveNavDate
-        ? `AMFI NAV • ${liveNavDate}`
-        : "Mutual Funds Overview"
+      ? {
+          source: fundsFeedSource,
+          provider:
+            fundsFeedSource === "fallback"
+              ? "Verified AMFI Baseline (Cached)"
+              : "AMFI / mfapi.in (EOD)",
+          delayNote:
+            fundsFeedSource === "live"
+              ? `AMFI EOD (${liveFundsCount}/${totalFundsCount})`
+              : fundsFeedSource === "partial"
+              ? `AMFI EOD Partial (${liveFundsCount}/${totalFundsCount})`
+              : "Cached AMFI Snapshot",
+          asOf: liveNavDate ? `NAV ${liveNavDate}` : undefined,
+        }
       : activeTab === "currency"
-      ? syncedTimeLabel
-        ? `Updated ${syncedTimeLabel}`
-        : "FX Overview"
+      ? {
+          source: fxSource,
+          provider: currencyRates?.provider || "Artha Reference Snapshot",
+          delayNote:
+            currencyRates?.delay_note ||
+            (fxSource === "live"
+              ? "Indicative Spot FX (Delayed)"
+              : fxSource === "reference"
+              ? "Daily Reference FX Rate"
+              : "Cached FX Snapshot"),
+          asOf: fxAsOfLabel ? `As of ${fxAsOfLabel}` : undefined,
+        }
       : activeTab === "sip"
-      ? "Wealth & Goal Planner"
-      : syncedTimeLabel
-      ? `Updated ${syncedTimeLabel}`
-      : "Markets Overview";
+      ? {
+          source: "reference" as const,
+          provider: "Client-side compounding engine",
+          delayNote: "Local Goal Planner (Pre-tax)",
+          asOf: undefined,
+        }
+      : {
+          source: marketSource,
+          provider: marketSummary?.provider || "Artha Snapshot Baseline",
+          delayNote:
+            marketSource === "live"
+              ? marketSummary?.delay_note || "Exchange-Delayed Quotes (~15m)"
+              : marketSource === "partial"
+              ? marketSummary?.delay_note || "Partial Delayed + Snapshot"
+              : "Cached Snapshot Fallback",
+          asOf: marketAsOfLabel ? `As of ${marketAsOfLabel}` : undefined,
+        };
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("artha:feed-meta", { detail: activeFeedMeta }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFeedMeta.source, activeFeedMeta.provider, activeFeedMeta.delayNote, activeFeedMeta.asOf]);
 
   // Dismiss splash immediately after mount since fallbackData renders instant UI without blocking
   useEffect(() => {
@@ -275,21 +362,27 @@ export function DashboardView() {
   const checkMarketStatus = () => {
     const now = new Date();
     const istOffset = 5.5 * 60 * 60 * 1000;
-    const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const utc = now.getTime() + now.getTimezoneOffset() * 60000;
     const istTime = new Date(utc + istOffset);
     const day = istTime.getDay();
-    const hours = istTime.getHours();
-    const minutes = istTime.getMinutes();
     if (day === 0 || day === 6) return false;
-    const timeInMinutes = hours * 60 + minutes;
+    const mmdd = `${String(istTime.getMonth() + 1).padStart(2, "0")}-${String(istTime.getDate()).padStart(2, "0")}`;
+    // Fixed national exchange holidays (NSE/BSE)
+    if (["01-26", "05-01", "08-15", "10-02", "12-25"].includes(mmdd)) return false;
+    const timeInMinutes = istTime.getHours() * 60 + istTime.getMinutes();
     return timeInMinutes >= 555 && timeInMinutes <= 930;
   };
   const isMarketOpen = checkMarketStatus();
-
+  const tickerBadgeLabel =
+    marketSource === "fallback"
+      ? "Snapshot Mode"
+      : isMarketOpen
+      ? "Market Open • Delayed"
+      : "Market Closed";
 
   return (
     <div className="space-y-6">
-      {/* Live Market indices ticker at the top */}
+      {/* Market indices ticker at the top */}
       {(() => {
         const liveIndices = (marketSummary && marketSummary.indices && marketSummary.indices.length > 0)
           ? marketSummary.indices
@@ -297,16 +390,21 @@ export function DashboardView() {
               { short: "NIFTY 50", price: 23767.45, change: -102.15, change_pct: -0.43 },
               { short: "SENSEX", price: 76059.77, change: -312.40, change_pct: -0.41 },
               { short: "BANK NIFTY", price: 51240.10, change: 185.30, change_pct: 0.36 },
-              { short: "NIFTY MIDCAP", price: 54120.80, change: 240.15, change_pct: 0.45 },
-              { short: "S&P 500", price: 5464.61, change: 15.20, change_pct: 0.28 },
-              { short: "NASDAQ", price: 17689.36, change: 98.45, change_pct: 0.56 },
             ];
 
         return (
           <div className="relative z-20 flex items-center w-full max-w-full my-2 overflow-hidden bg-white/95 dark:bg-[#09090b]/95 border-y border-zinc-200 dark:border-[#27272a] shadow-xs dark:shadow-lg backdrop-blur-xl">
-            <div className={`flex shrink-0 items-center gap-1.5 z-20 bg-white dark:bg-[#09090b] px-4 py-2.5 text-[11px] sm:text-xs font-bold tracking-wider uppercase border-r border-zinc-200 dark:border-[#27272a] shadow-xs dark:shadow-md ${isMarketOpen ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
-              <Activity className={`h-3.5 w-3.5 ${isMarketOpen ? 'animate-pulse' : ''}`} /> 
-              <span>{isMarketOpen ? 'Market Live' : 'Market Closed'}</span>
+            <div
+              className={`flex shrink-0 items-center gap-1.5 z-20 bg-white dark:bg-[#09090b] px-4 py-2.5 text-[11px] sm:text-xs font-bold tracking-wider uppercase border-r border-zinc-200 dark:border-[#27272a] shadow-xs dark:shadow-md ${
+                marketSource === "fallback"
+                  ? "text-amber-700 dark:text-amber-400"
+                  : isMarketOpen
+                  ? "text-blue-600 dark:text-blue-400"
+                  : "text-zinc-500 dark:text-zinc-400"
+              }`}
+            >
+              <Activity className={`h-3.5 w-3.5 ${isMarketOpen && marketSource !== "fallback" ? "animate-pulse" : ""}`} />
+              <span>{tickerBadgeLabel}</span>
             </div>
 
             <div className="overflow-hidden flex-1 relative flex items-center">
@@ -325,7 +423,7 @@ export function DashboardView() {
                       <span className={`flex items-center gap-0.5 font-semibold tabular-nums ${positive ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
                         <Icon className="h-3.5 w-3.5" />
                         {positive ? "+" : ""}
-                        {change.toFixed(2)}
+                        {Number(change).toFixed(2)}
                         {typeof idx?.change_pct === "number" && ` (${positive ? "+" : ""}${Number(idx.change_pct).toFixed(2)}%)`}
                       </span>
                       <span className="text-zinc-300 dark:text-white/20 ml-2">•</span>
@@ -340,8 +438,8 @@ export function DashboardView() {
               onClick={() => handleRefreshAll(true)}
               disabled={isManualSyncing}
               className="lg:hidden flex shrink-0 items-center gap-1 px-3 py-2.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-l border-zinc-200 dark:border-[#27272a] bg-white dark:bg-[#09090b] cursor-pointer active:scale-95 transition-all touch-manipulation"
-              aria-label="Refresh live market data"
-              title="Refresh live market data"
+              aria-label="Refresh market data"
+              title="Refresh market data"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isManualSyncing ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`} />
             </button>
@@ -382,13 +480,12 @@ export function DashboardView() {
               })}
             </nav>
 
-            <div className="flex items-center gap-3 text-xs font-mono text-zinc-600 dark:text-zinc-400">
-              <span>{statusLabel}</span>
+            <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
               <button
                 type="button"
                 onClick={() => handleRefreshAll(true)}
                 disabled={isManualSyncing}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer active:scale-95"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer active:scale-95"
                 title="Refresh market data"
               >
                 <RefreshCw className={`h-3 w-3 ${isManualSyncing ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`} />
@@ -397,14 +494,52 @@ export function DashboardView() {
             </div>
           </div>
         </div>
+        {/* Single Quiet Data Provenance Line (Desktop + Mobile) */}
+        {activeTab !== "sip" && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-[11px] ${
+              activeFeedMeta.source === "fallback"
+                ? "bg-amber-50/50 dark:bg-amber-500/[0.05] border-amber-200/80 dark:border-amber-500/20 text-amber-900/90 dark:text-amber-200"
+                : "bg-transparent border-zinc-200/70 dark:border-white/[0.06] text-zinc-500 dark:text-zinc-400"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <span
+                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                  activeFeedMeta.source === "live"
+                    ? "bg-emerald-500"
+                    : activeFeedMeta.source === "partial" || activeFeedMeta.source === "reference"
+                    ? "bg-blue-500"
+                    : "bg-amber-500"
+                }`}
+              />
+              <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                {activeFeedMeta.provider}
+              </span>
+              <span className="text-zinc-300 dark:text-zinc-700">·</span>
+              <span>{activeFeedMeta.delayNote}</span>
+              {activeFeedMeta.asOf && (
+                <>
+                  <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                  <span className="font-mono text-[10.5px]">{activeFeedMeta.asOf}</span>
+                </>
+              )}
+            </div>
+            {activeFeedMeta.source === "fallback" && (
+              <span className="font-medium text-[10px] text-amber-800 dark:text-amber-300 shrink-0">
+                Showing cached snapshot
+              </span>
+            )}
+          </div>
+        )}
         {/* -------------------- TAB: SIP & INVESTMENT GROWTH CALCULATOR -------------------- */}
         {activeTab === "sip" && <SipCalculatorPanel />}
 
-        {/* -------------------- TAB 2: LIVE SHAREMARKET VIEW -------------------- */}
+        {/* -------------------- TAB 2: SHAREMARKET VIEW -------------------- */}
         {activeTab === "market" && (
           <div className="space-y-6 animate-fade-in-up">
             {/* Regional Selector Sub-Options Bar - Apple/Google Segmented Pill Design */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-1.5 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible pb-1 pt-1.5 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
               {[
                 { id: "india", label: "India", flag: "🇮🇳", sub: "Nifty & Sensex" },
                 { id: "us", label: "US Market", flag: "🇺🇸", sub: "S&P 500 & Nasdaq" },
@@ -452,13 +587,19 @@ export function DashboardView() {
                               <Layers className="h-4 w-4 text-blue-600 dark:text-blue-400 stroke-[1.8]" />
                               <span>Sector Performance (% Change)</span>
                             </div>
-                            <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 font-medium">Equities Benchmark</span>
+                            <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 font-medium">
+                              {marketSource === "fallback" ? "Cached Snapshot" : "Delayed (~15m)"}
+                            </span>
                           </CardTitle>
                         </CardHeader>
                         <CardContent className="min-h-[270px] p-3 sm:p-4 flex flex-col justify-center">
                           <SectorPerformanceChart
                             data={marketSummary.sectors}
-                            statusLabel="Sector Benchmark"
+                            statusLabel={
+                              marketSource === "fallback"
+                                ? "Snapshot Fallback"
+                                : marketSummary?.delay_note || "Exchange-Delayed"
+                            }
                             className="w-full"
                           />
                         </CardContent>
@@ -472,8 +613,14 @@ export function DashboardView() {
                               <span>Top 5 Market Movers</span>
                             </div>
                             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 font-medium flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-                              <span>Directional Velocity</span>
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  marketSource === "fallback"
+                                    ? "bg-amber-500"
+                                    : "bg-emerald-500 dark:bg-emerald-400"
+                                }`}
+                              />
+                              <span>{marketSource === "fallback" ? "Snapshot" : "Yahoo Delayed"}</span>
                             </span>
                           </CardTitle>
                         </CardHeader>
@@ -507,12 +654,12 @@ export function DashboardView() {
 
                   {/* Indices Cards */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest flex items-center gap-2">
                         <div className="h-px w-4 bg-zinc-300 dark:bg-zinc-600" /> Major Indices
                       </h3>
                       <span className="text-[11px] font-mono text-zinc-500">
-                        Index Levels ({currSymbol})
+                        {marketSource === "fallback" ? "Cached Snapshot" : "Delayed Quotes"} ({currSymbol})
                       </span>
                     </div>
 
@@ -522,9 +669,13 @@ export function DashboardView() {
                           const change = idx.change ?? 0;
                           const positive = change >= 0;
                           const price = Number(idx.price || 0);
-                          const dayLow = price * 0.992;
-                          const dayHigh = price * 1.008;
-                          const posPct = Math.min(95, Math.max(5, ((price - dayLow) / (dayHigh - dayLow)) * 100));
+                          const hasRealRange =
+                            typeof idx.day_low === "number" &&
+                            typeof idx.day_high === "number" &&
+                            idx.day_high > idx.day_low;
+                          const posPct = hasRealRange
+                            ? Math.min(98, Math.max(2, ((price - idx.day_low) / (idx.day_high - idx.day_low)) * 100))
+                            : 50;
                           const watchId = `symbol:${idx.symbol || idx.short}`;
                           const isWatched = watchlistIds.has(watchId);
 
@@ -535,14 +686,16 @@ export function DashboardView() {
                             >
                               <CardContent className="p-3.5 sm:p-4 flex flex-col justify-between h-full space-y-3">
                                 {/* Header row */}
-                                <div className="flex justify-between items-start gap-1">
+                                <div className="flex flex-col gap-1.5 sm:flex-row sm:justify-between sm:items-start">
                                   <div className="min-w-0">
                                     <p className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-white tracking-tight truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                                       {idx.short || idx.name}
                                     </p>
-                                    <p className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">{selectedMarketRegion.toUpperCase()} • Index</p>
+                                    <p className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider whitespace-nowrap">
+                                      {selectedMarketRegion.toUpperCase()} · Index
+                                    </p>
                                   </div>
-                                  <div className="flex items-center gap-1 shrink-0">
+                                  <div className="flex items-center justify-between sm:justify-end gap-1 shrink-0">
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -563,7 +716,7 @@ export function DashboardView() {
                                     >
                                       <Bookmark className="h-3 w-3" />
                                     </button>
-                                    <div className={`flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                                    <div className={`flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border whitespace-nowrap ${
                                       positive ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20" : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20"
                                     }`}>
                                       {positive ? <TrendingUp className="h-3 w-3 stroke-[2]" /> : <TrendingDown className="h-3 w-3 stroke-[2]" />}
@@ -578,22 +731,39 @@ export function DashboardView() {
                                     {currSymbol}{price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </h4>
                                   <p className={`text-[11px] font-mono font-medium mt-0.5 ${positive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-                                    {positive ? "+" : ""}{change.toFixed(2)} pts
+                                    {positive ? "+" : ""}{Number(change).toFixed(2)} pts
                                   </p>
                                 </div>
 
-                                {/* Day High/Low visual range slider bar */}
+                                {/* Day High/Low visual range slider bar (only shown when real exchange values exist) */}
                                 <div className="pt-2 border-t border-zinc-100 dark:border-white/[0.06] space-y-1">
-                                  <div className="flex justify-between text-[9px] font-mono text-zinc-500 dark:text-zinc-400">
-                                    <span>Low {currSymbol}{dayLow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                                    <span>High {currSymbol}{dayHigh.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                                  </div>
-                                  <div className="relative h-1.5 w-full bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                                    <div 
-                                      className={`h-full rounded-full transition-all duration-300 ${positive ? "bg-emerald-500" : "bg-rose-500"}`} 
-                                      style={{ width: `${posPct}%` }} 
-                                    />
-                                  </div>
+                                  {hasRealRange ? (
+                                    <>
+                                      <div className="flex justify-between text-[9px] font-mono text-zinc-500 dark:text-zinc-400">
+                                        <span>Low {currSymbol}{Number(idx.day_low).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                                        <span>High {currSymbol}{Number(idx.day_high).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                                      </div>
+                                      <div className="relative h-1.5 w-full bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                        <div
+                                          className={`h-full rounded-full transition-all duration-300 ${positive ? "bg-emerald-500" : "bg-rose-500"}`}
+                                          style={{ width: `${posPct}%` }}
+                                        />
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <div className="flex justify-between items-center text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400">
+                                      <span
+                                        className={
+                                          idx.quote_source === "live"
+                                            ? ""
+                                            : "text-amber-700 dark:text-amber-400 font-semibold"
+                                        }
+                                      >
+                                        {idx.quote_source === "live" ? "Last close / delayed" : "Cached snapshot"}
+                                      </span>
+                                      <span>{idx.symbol}</span>
+                                    </div>
+                                  )}
                                 </div>
                               </CardContent>
                             </Card>
@@ -819,7 +989,7 @@ export function DashboardView() {
                 <div className="space-y-6">
                   {/* Category Filter Pills Bar + Annual Return Sort Toggle */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
+                    <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible pb-1 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
                       {filterOptions.map((opt) => {
                         const isActive = fundFilterCategory === opt.id;
                         const count = getCategoryCount(opt.id);
@@ -1032,12 +1202,18 @@ export function DashboardView() {
                                   {fund.name}
                                 </h3>
                                 <p className="mt-1 text-[11px] font-medium text-zinc-500 flex items-center justify-between gap-2">
-                                  <span>
-                                    AUM: <span className="text-zinc-700 dark:text-zinc-400">₹{fund.aum}</span>
+                                  <span className="truncate">
+                                    {fund.fund_house ? fund.fund_house.replace(" Mutual Fund", "") : `AMFI #${fund.code}`} • ₹{fund.aum}
                                   </span>
-                                  <span className="font-mono text-[10px] text-zinc-400">
-                                    {fund.nav_date ? `NAV ${fund.nav_date}` : `ID: ${fund.code}`}
-                                  </span>
+                                  {(fund.nav_source === "fallback" || isNavStale(fund.nav_date)) ? (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 font-mono text-[9.5px] font-semibold shrink-0">
+                                      {fund.nav_source === "fallback" ? "Snapshot" : "Stale"}
+                                    </span>
+                                  ) : (
+                                    <span className="font-mono text-[10px] text-zinc-400 shrink-0">
+                                      {fund.nav_date ? `AMFI ${fund.nav_date}` : `#${fund.code}`}
+                                    </span>
+                                  )}
                                 </p>
                               </button>
                             </div>
@@ -1048,7 +1224,9 @@ export function DashboardView() {
                               className="mt-5 grid grid-cols-2 gap-2 border-t border-zinc-100 dark:border-white/[0.06] pt-3 text-left cursor-pointer w-full"
                             >
                               <div>
-                                <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">Direct NAV</p>
+                                <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">
+                                  {fund.nav_source === "fallback" ? "Cached NAV" : "AMFI EOD NAV"}
+                                </p>
                                 <p className="text-base font-bold font-mono text-zinc-900 dark:text-zinc-100 mt-0.5">₹{fund.nav}</p>
                                 <span className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-medium px-1.5 py-0.5 rounded mt-1 border ${positive ? "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20" : "text-rose-700 dark:text-rose-400 bg-rose-500/10 border-rose-500/20"}`}>
                                   {positive ? <TrendingUp className="h-3 w-3 stroke-[2]" /> : <TrendingDown className="h-3 w-3 stroke-[2]" />}
@@ -1056,7 +1234,7 @@ export function DashboardView() {
                                 </span>
                               </div>
                               <div className="text-right">
-                                <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">Annual Returns</p>
+                                <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">Trailing Returns</p>
                                 <p className={`text-base font-bold font-mono mt-0.5 ${fund.return_1y < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                                   {fund.return_1y}% <span className="text-[10px] text-zinc-500 font-normal">1Y</span>
                                 </p>
@@ -1089,25 +1267,31 @@ export function DashboardView() {
 
         {/* -------------------- TAB 4: CURRENCY REVAMPED (ANY BASE & TARGET CURRENCY) -------------------- */}
         {activeTab === "currency" && (() => {
-          const liveRateMap = new Map<string, { price: number; change_pct?: number }>();
+          const liveRateMap = new Map<
+            string,
+            { price: number; change_pct: number | null; rate_source?: "live" | "reference" | "fallback" }
+          >();
           if (Array.isArray(currencyRates?.rates)) {
             for (const liveR of currencyRates.rates) {
               if (liveR?.short && liveR?.price) {
                 liveRateMap.set(liveR.short, {
                   price: Number(liveR.price),
-                  change_pct: liveR.change_pct,
+                  change_pct: typeof liveR.change_pct === "number" ? liveR.change_pct : null,
+                  rate_source: liveR.rate_source,
                 });
               }
             }
           }
 
           const CURRENCIES = BASE_CURRENCIES.map((c) => {
+            if (c.short === "INR") return c;
             const live = liveRateMap.get(c.short);
             return live
               ? {
                   ...c,
                   inrPrice: live.price,
-                  change_pct: typeof live.change_pct === "number" ? live.change_pct : c.change_pct,
+                  change_pct: live.change_pct,
+                  rate_source: live.rate_source || fxSource,
                 }
               : c;
           });
@@ -1168,7 +1352,7 @@ export function DashboardView() {
           return (
             <div className="space-y-6 animate-fade-in-up">
               {/* Regional/Base Currency Quick Selector Bar - Apple/Google Segmented Design */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-1 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible pb-1 pt-1 scrollbar-none select-none -mx-4 px-4 sm:mx-0 sm:px-0">
                 {CURRENCIES.map((c) => {
                   const isActive = baseCurrency === c.short;
                   return (
@@ -1203,7 +1387,14 @@ export function DashboardView() {
                     </div>
                     <div>
                       <h3 className="text-sm font-semibold text-zinc-900 dark:text-white tracking-tight">Currency Converter</h3>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Live multi-currency cross rates</p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {fxSource === "live"
+                          ? "Indicative spot FX cross rates (delayed)"
+                          : fxSource === "reference"
+                          ? "Daily reference FX cross rates"
+                          : "Cached reference FX snapshot"}
+                        {fxAsOfLabel ? ` • ${fxAsOfLabel}` : ""}
+                      </p>
                     </div>
                   </div>
 
@@ -1307,7 +1498,7 @@ export function DashboardView() {
                 </div>
               </div>
 
-              {/* Live Global Rates Section: Matching Funds Grid Layout */}
+              {/* Global Rates Section: Matching Funds Grid Layout */}
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div>
@@ -1315,7 +1506,7 @@ export function DashboardView() {
                       <div className="h-px w-4 bg-slate-400/30" /> Rates vs {baseCurrObj.flag} {baseCurrObj.short}
                     </h3>
                     <p className="text-[11px] text-slate-500">
-                      Tap any card to set it as target currency
+                      Tap any card to set it as target currency • {currencyRates?.delay_note || "Reference FX"}
                     </p>
                   </div>
 
@@ -1341,6 +1532,7 @@ export function DashboardView() {
                     filteredCurrencies.map((item) => {
                       const isTarget = targetCurrency === item.short;
                       const isBase = baseCurrency === item.short;
+                      const hasDelta = typeof item.change_pct === "number";
                       const positive = (item.change_pct ?? 0) >= 0;
 
                       const rateForCard = item.inrPrice > 0 ? baseCurrObj.inrPrice / item.inrPrice : 1;
@@ -1386,15 +1578,30 @@ export function DashboardView() {
                               </div>
                             </div>
 
-                            {/* 24h Change Pill */}
-                            <div className={`flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold shrink-0 ${
-                              positive
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
-                                : "bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20"
-                            }`}>
-                              {positive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                              {positive ? "+" : ""}{item.change_pct}%
-                            </div>
+                            {/* Honest Delta or Source Pill */}
+                            {hasDelta ? (
+                              <div
+                                className={`flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold shrink-0 ${
+                                  positive
+                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
+                                    : "bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20"
+                                }`}
+                              >
+                                {positive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                                {positive ? "+" : ""}
+                                {item.change_pct}%
+                              </div>
+                            ) : (
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold shrink-0 border ${
+                                  item.rate_source === "fallback"
+                                    ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25"
+                                    : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10"
+                                }`}
+                              >
+                                {item.rate_source === "fallback" ? "Cached" : "Daily Ref"}
+                              </span>
+                            )}
                           </div>
 
                           {/* Bottom: 2-column metrics */}

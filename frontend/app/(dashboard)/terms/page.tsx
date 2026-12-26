@@ -45,11 +45,11 @@ export default function TermsPage() {
             <CardTitle className="text-sm">3. White-Label &amp; B2B Widgets</CardTitle>
           </CardHeader>
           <CardContent className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            B2B and white-label finance widgets are licensed on an authorized per-domain basis; unauthorized framing of Artha Wealth pages is restricted. Contact{" "}
+            B2B and white-label finance widgets are offered on an authorized per-domain partner basis; unauthorized framing of Artha Wealth pages is restricted. Commercial redistribution of exchange-delayed quotes requires appropriate upstream data licensing or partner-supplied feeds. Contact{" "}
             <a href="mailto:shrikantkalase1998@gmail.com" className="text-blue-600 dark:text-blue-400 underline">
               shrikantkalase1998@gmail.com
             </a>{" "}
-            for commercial or white-label licensing.
+            for commercial or white-label setup.
           </CardContent>
         </Card>
       </div>

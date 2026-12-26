@@ -5,8 +5,12 @@ export interface TickerItem {
   name: string;
   short: string;
   price: number;
-  change: number;
-  change_pct: number;
+  change: number | null;
+  change_pct: number | null;
+  day_low?: number;
+  day_high?: number;
+  quote_source?: "live" | "fallback";
+  rate_source?: "live" | "reference" | "fallback";
 }
 
 export interface RegionalMarketConfig {
@@ -22,6 +26,7 @@ export interface MutualFundItem {
   code: string;
   name: string;
   category: string;
+  fund_house?: string;
   nav: number;
   change: number;
   change_pct: number;
@@ -32,13 +37,25 @@ export interface MutualFundItem {
   nav_source?: "live" | "fallback";
 }
 
+export function isNavStale(navDate?: string, maxAgeDays = 6): boolean {
+  if (!navDate) return true;
+  const parts = navDate.split("-");
+  if (parts.length !== 3) return false;
+  const [dd, mm, yyyy] = parts.map(Number);
+  if (!dd || !mm || !yyyy) return false;
+  const parsed = Date.UTC(yyyy, mm - 1, dd);
+  if (!Number.isFinite(parsed)) return false;
+  return (Date.now() - parsed) / 86_400_000 > maxAgeDays;
+}
+
 export interface CurrencyConfigItem {
   short: string;
   name: string;
   symbol: string;
   flag: string;
   inrPrice: number;
-  change_pct: number;
+  change_pct: number | null;
+  rate_source?: "live" | "reference" | "fallback";
 }
 
 export const REGIONAL_MARKET_CONFIGS: Record<MarketRegion, RegionalMarketConfig> = {
@@ -226,91 +243,93 @@ export const REGIONAL_MARKET_CONFIGS: Record<MarketRegion, RegionalMarketConfig>
   },
 };
 
+export const FX_SNAPSHOT_AS_OF = "2026-12-26T00:02:31.000Z";
+
 export const CURRENCY_PAIR_CONFIG: TickerItem[] = [
-  { symbol: "USDINR=X", name: "US Dollar", short: "USD", price: 83.75, change: 0.08, change_pct: 0.1 },
-  { symbol: "EURINR=X", name: "Euro", short: "EUR", price: 91.2, change: -0.15, change_pct: -0.16 },
-  { symbol: "GBPINR=X", name: "British Pound", short: "GBP", price: 108.45, change: 0.22, change_pct: 0.2 },
-  { symbol: "JPYINR=X", name: "Japanese Yen", short: "JPY", price: 0.552, change: 0.002, change_pct: 0.36 },
-  { symbol: "AEDINR=X", name: "UAE Dirham", short: "AED", price: 22.8, change: 0.02, change_pct: 0.09 },
-  { symbol: "CADINR=X", name: "Canadian Dollar", short: "CAD", price: 61.35, change: 0.05, change_pct: 0.08 },
-  { symbol: "AUDINR=X", name: "Australian Dollar", short: "AUD", price: 55.4, change: -0.1, change_pct: -0.18 },
-  { symbol: "SGDINR=X", name: "Singapore Dollar", short: "SGD", price: 62.1, change: 0.08, change_pct: 0.13 },
-  { symbol: "CHFINR=X", name: "Swiss Franc", short: "CHF", price: 93.8, change: 0.05, change_pct: 0.05 },
-  { symbol: "SARINR=X", name: "Saudi Riyal", short: "SAR", price: 22.33, change: 0.01, change_pct: 0.02 },
+  { symbol: "USDINR=X", name: "US Dollar", short: "USD", price: 92.9454, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "EURINR=X", name: "Euro", short: "EUR", price: 99.3739, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "GBPINR=X", name: "British Pound", short: "GBP", price: 118.7931, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "JPYINR=X", name: "Japanese Yen", short: "JPY", price: 0.5738, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "AEDINR=X", name: "UAE Dirham", short: "AED", price: 25.3088, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "CADINR=X", name: "Canadian Dollar", short: "CAD", price: 64.7207, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "AUDINR=X", name: "Australian Dollar", short: "AUD", price: 60.5987, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "SGDINR=X", name: "Singapore Dollar", short: "SGD", price: 71.495, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "CHFINR=X", name: "Swiss Franc", short: "CHF", price: 107.5847, change: null, change_pct: null, rate_source: "fallback" },
+  { symbol: "SARINR=X", name: "Saudi Riyal", short: "SAR", price: 24.7856, change: null, change_pct: null, rate_source: "fallback" },
 ];
 
 export const BASE_CURRENCIES: CurrencyConfigItem[] = [
-  { short: "USD", name: "US Dollar", symbol: "$", flag: "🇺🇸", inrPrice: 83.75, change_pct: 0.1 },
-  { short: "EUR", name: "Euro", symbol: "€", flag: "🇪🇺", inrPrice: 91.2, change_pct: -0.16 },
-  { short: "GBP", name: "British Pound", symbol: "£", flag: "🇬🇧", inrPrice: 108.45, change_pct: 0.2 },
-  { short: "INR", name: "Indian Rupee", symbol: "₹", flag: "🇮🇳", inrPrice: 1.0, change_pct: 0.0 },
-  { short: "AED", name: "UAE Dirham", symbol: "د.إ", flag: "🇦🇪", inrPrice: 22.8, change_pct: 0.09 },
-  { short: "JPY", name: "Japanese Yen", symbol: "¥", flag: "🇯🇵", inrPrice: 0.552, change_pct: 0.36 },
-  { short: "CAD", name: "Canadian Dollar", symbol: "C$", flag: "🇨🇦", inrPrice: 61.35, change_pct: 0.08 },
-  { short: "AUD", name: "Australian Dollar", symbol: "A$", flag: "🇦🇺", inrPrice: 55.4, change_pct: -0.18 },
-  { short: "SGD", name: "Singapore Dollar", symbol: "S$", flag: "🇸🇬", inrPrice: 62.1, change_pct: 0.13 },
-  { short: "CHF", name: "Swiss Franc", symbol: "CHF", flag: "🇨🇭", inrPrice: 93.8, change_pct: 0.05 },
-  { short: "SAR", name: "Saudi Riyal", symbol: "﷼", flag: "🇸🇦", inrPrice: 22.33, change_pct: 0.02 },
+  { short: "USD", name: "US Dollar", symbol: "$", flag: "🇺🇸", inrPrice: 92.9454, change_pct: null, rate_source: "fallback" },
+  { short: "EUR", name: "Euro", symbol: "€", flag: "🇪🇺", inrPrice: 99.3739, change_pct: null, rate_source: "fallback" },
+  { short: "GBP", name: "British Pound", symbol: "£", flag: "🇬🇧", inrPrice: 118.7931, change_pct: null, rate_source: "fallback" },
+  { short: "INR", name: "Indian Rupee", symbol: "₹", flag: "🇮🇳", inrPrice: 1.0, change_pct: null, rate_source: "reference" },
+  { short: "AED", name: "UAE Dirham", symbol: "AED", flag: "🇦🇪", inrPrice: 25.3088, change_pct: null, rate_source: "fallback" },
+  { short: "JPY", name: "Japanese Yen", symbol: "¥", flag: "🇯🇵", inrPrice: 0.5738, change_pct: null, rate_source: "fallback" },
+  { short: "CAD", name: "Canadian Dollar", symbol: "C$", flag: "🇨🇦", inrPrice: 64.7207, change_pct: null, rate_source: "fallback" },
+  { short: "AUD", name: "Australian Dollar", symbol: "A$", flag: "🇦🇺", inrPrice: 60.5987, change_pct: null, rate_source: "fallback" },
+  { short: "SGD", name: "Singapore Dollar", symbol: "S$", flag: "🇸🇬", inrPrice: 71.495, change_pct: null, rate_source: "fallback" },
+  { short: "CHF", name: "Swiss Franc", symbol: "CHF", flag: "🇨🇭", inrPrice: 107.5847, change_pct: null, rate_source: "fallback" },
+  { short: "SAR", name: "Saudi Riyal", symbol: "﷼", flag: "🇸🇦", inrPrice: 24.7856, change_pct: null, rate_source: "fallback" },
 ];
 
 export const DEFAULT_TOP_FUNDS: MutualFundItem[] = [
-  { code: "122639", name: "Parag Parikh Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 72.45, change: 0.85, change_pct: 1.18, return_1y: 24.5, return_3y: 21.2, aum: "62,500 Cr" },
-  { code: "119062", name: "HDFC Mid-Cap Opportunities Fund - Direct Growth", category: "Mid Cap", nav: 168.2, change: 2.1, change_pct: 1.26, return_1y: 31.2, return_3y: 24.8, aum: "60,200 Cr" },
-  { code: "118778", name: "Nippon India Small Cap Fund - Direct Growth", category: "Small Cap", nav: 184.5, change: 2.8, change_pct: 1.54, return_1y: 38.6, return_3y: 28.5, aum: "46,300 Cr" },
-  { code: "120847", name: "Quant Active Fund - Direct Growth", category: "Multi Cap", nav: 690.1, change: 7.5, change_pct: 1.1, return_1y: 29.8, return_3y: 25.1, aum: "9,800 Cr" },
-  { code: "119775", name: "SBI Bluechip Fund - Direct Growth", category: "Large Cap", nav: 94.3, change: 0.65, change_pct: 0.69, return_1y: 18.2, return_3y: 16.5, aum: "43,800 Cr" },
-  { code: "120503", name: "Axis ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 102.15, change: 0.8, change_pct: 0.79, return_1y: 16.5, return_3y: 13.2, aum: "34,100 Cr" },
-  { code: "148918", name: "SBI Contra Fund - Direct Growth", category: "Contra Equity", nav: 365.4, change: 4.2, change_pct: 1.16, return_1y: 27.4, return_3y: 22.8, aum: "29,400 Cr" },
-  { code: "118465", name: "Mirae Asset Large Cap Fund - Direct Growth", category: "Large Cap", nav: 115.8, change: 0.9, change_pct: 0.78, return_1y: 19.5, return_3y: 17.2, aum: "38,200 Cr" },
-  { code: "120286", name: "ICICI Prudential Bluechip Fund - Direct Growth", category: "Large Cap", nav: 112.4, change: 0.95, change_pct: 0.85, return_1y: 21.4, return_3y: 18.1, aum: "42,100 Cr" },
-  { code: "119819", name: "Kotak Emerging Equity Fund - Direct Growth", category: "Mid Cap", nav: 138.6, change: 1.4, change_pct: 1.02, return_1y: 25.6, return_3y: 20.4, aum: "37,600 Cr" },
-  { code: "125199", name: "Quant Small Cap Fund - Direct Growth", category: "Small Cap", nav: 245.8, change: 4.1, change_pct: 1.7, return_1y: 42.1, return_3y: 32.4, aum: "17,200 Cr" },
-  { code: "144848", name: "Tata Small Cap Fund - Direct Growth", category: "Small Cap", nav: 38.4, change: 0.55, change_pct: 1.45, return_1y: 35.2, return_3y: 26.8, aum: "6,100 Cr" },
-  { code: "119058", name: "HDFC Index S&P BSE Sensex Fund - Direct Growth", category: "Index Fund", nav: 680.1, change: 4.2, change_pct: 0.62, return_1y: 20.8, return_3y: 15.2, aum: "4,900 Cr" },
-  { code: "120716", name: "UTI Nifty 50 Index Fund - Direct Growth", category: "Index Fund", nav: 162.5, change: 1.05, change_pct: 0.65, return_1y: 21.1, return_3y: 15.4, aum: "16,200 Cr" },
-  { code: "120245", name: "ICICI Prudential Technology Fund - Direct Growth", category: "Sectoral Tech", nav: 195.4, change: 2.1, change_pct: 1.08, return_1y: 14.8, return_3y: 12.1, aum: "11,200 Cr" },
-  { code: "119702", name: "SBI Magnum Constant Maturity Fund - Direct Growth", category: "Debt G-Sec", nav: 58.2, change: 0.12, change_pct: 0.21, return_1y: 7.8, return_3y: 6.5, aum: "1,400 Cr" },
-  { code: "119020", name: "HDFC Corporate Bond Fund - Direct Growth", category: "Debt Corporate", nav: 28.9, change: 0.05, change_pct: 0.17, return_1y: 7.2, return_3y: 6.1, aum: "28,300 Cr" },
-  { code: "118712", name: "Nippon India Liquid Fund - Direct Growth", category: "Debt Liquid", nav: 5680.1, change: 1.02, change_pct: 0.02, return_1y: 6.8, return_3y: 5.9, aum: "32,400 Cr" },
-  { code: "145554", name: "Motilal Oswal Nasdaq 100 FOF - Direct Growth", category: "International", nav: 34.5, change: 0.45, change_pct: 1.32, return_1y: 28.6, return_3y: 18.5, aum: "4,200 Cr" },
-  { code: "124559", name: "Edelweiss Arbitrage Fund - Direct Growth", category: "Arbitrage", nav: 18.4, change: 0.03, change_pct: 0.16, return_1y: 7.5, return_3y: 6.2, aum: "11,800 Cr" },
-  { code: "118544", name: "Bandhan Sterling Value Fund - Direct Growth", category: "Value Equity", nav: 142.1, change: 1.8, change_pct: 1.28, return_1y: 28.1, return_3y: 23.4, aum: "8,400 Cr" },
-  { code: "118949", name: "DSP Top 100 Equity Fund - Direct Growth", category: "Large Cap", nav: 385.2, change: 3.1, change_pct: 0.81, return_1y: 17.8, return_3y: 14.9, aum: "3,400 Cr" },
-  { code: "120042", name: "Invesco India Contra Fund - Direct Growth", category: "Contra Equity", nav: 124.6, change: 1.45, change_pct: 1.18, return_1y: 26.5, return_3y: 21.8, aum: "14,900 Cr" },
-  { code: "118228", name: "Franklin India Prima Fund - Direct Growth", category: "Mid Cap", nav: 2150.4, change: 24.5, change_pct: 1.15, return_1y: 24.1, return_3y: 19.8, aum: "9,800 Cr" },
-  { code: "119551", name: "Aditya Birla Frontline Equity Fund - Direct Growth", category: "Large Cap", nav: 420.8, change: 3.4, change_pct: 0.81, return_1y: 18.9, return_3y: 15.6, aum: "24,800 Cr" },
-  { code: "119842", name: "HDFC Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 1785.4, change: 18.2, change_pct: 1.03, return_1y: 32.5, return_3y: 25.4, aum: "58,400 Cr" },
-  { code: "118989", name: "JM Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 112.5, change: 1.85, change_pct: 1.67, return_1y: 48.2, return_3y: 34.1, aum: "3,800 Cr" },
-  { code: "120377", name: "ICICI Prudential Multi-Asset Fund - Direct Growth", category: "Multi Asset", nav: 640.2, change: 6.8, change_pct: 1.07, return_1y: 28.9, return_3y: 22.6, aum: "41,200 Cr" },
-  { code: "147942", name: "Kotak Multi Cap Fund - Direct Growth", category: "Multi Cap", nav: 18.9, change: 0.22, change_pct: 1.18, return_1y: 33.4, return_3y: 24.1, aum: "12,400 Cr" },
-  { code: "120743", name: "UTI Flexi Cap Fund - Direct Growth", category: "Flexi Cap", nav: 312.4, change: 2.8, change_pct: 0.9, return_1y: 19.8, return_3y: 14.5, aum: "25,100 Cr" },
-  { code: "141209", name: "Nippon India Multi Cap Fund - Direct Growth", category: "Multi Cap", nav: 265.8, change: 3.4, change_pct: 1.3, return_1y: 36.2, return_3y: 27.8, aum: "31,800 Cr" },
-  { code: "119017", name: "HDFC Top 100 Fund - Direct Growth", category: "Large Cap", nav: 1145.2, change: 10.5, change_pct: 0.93, return_1y: 22.4, return_3y: 18.2, aum: "33,500 Cr" },
-  { code: "118776", name: "Nippon India Large Cap Fund - Direct Growth", category: "Large Cap", nav: 86.4, change: 0.85, change_pct: 1.0, return_1y: 26.8, return_3y: 20.1, aum: "28,900 Cr" },
-  { code: "119807", name: "Kotak Bluechip Fund - Direct Growth", category: "Large Cap", nav: 520.1, change: 4.1, change_pct: 0.8, return_1y: 20.4, return_3y: 16.8, aum: "7,800 Cr" },
-  { code: "120584", name: "Canara Robeco Bluechip Equity Fund - Direct Growth", category: "Large Cap", nav: 58.9, change: 0.45, change_pct: 0.77, return_1y: 19.1, return_3y: 15.8, aum: "12,300 Cr" },
-  { code: "120849", name: "Quant Mid Cap Fund - Direct Growth", category: "Mid Cap", nav: 224.5, change: 3.8, change_pct: 1.72, return_1y: 44.2, return_3y: 31.5, aum: "10,100 Cr" },
-  { code: "120468", name: "Motilal Oswal Midcap Fund - Direct Growth", category: "Mid Cap", nav: 118.6, change: 1.9, change_pct: 1.63, return_1y: 52.4, return_3y: 35.8, aum: "14,800 Cr" },
-  { code: "118667", name: "Nippon India Growth Fund - Direct Growth", category: "Mid Cap", nav: 3680.1, change: 45.2, change_pct: 1.24, return_1y: 34.6, return_3y: 26.2, aum: "27,400 Cr" },
-  { code: "119797", name: "SBI Magnum Midcap Fund - Direct Growth", category: "Mid Cap", nav: 218.4, change: 2.6, change_pct: 1.21, return_1y: 29.5, return_3y: 23.1, aum: "18,200 Cr" },
-  { code: "118475", name: "Mirae Asset Midcap Fund - Direct Growth", category: "Mid Cap", nav: 42.1, change: 0.52, change_pct: 1.25, return_1y: 31.8, return_3y: 23.9, aum: "15,600 Cr" },
-  { code: "120712", name: "HDFC Small Cap Fund - Direct Growth", category: "Small Cap", nav: 142.8, change: 1.95, change_pct: 1.38, return_1y: 33.8, return_3y: 27.2, aum: "31,400 Cr" },
-  { code: "120594", name: "Canara Robeco Small Cap Fund - Direct Growth", category: "Small Cap", nav: 39.1, change: 0.52, change_pct: 1.35, return_1y: 30.5, return_3y: 24.1, aum: "10,800 Cr" },
-  { code: "119787", name: "SBI Small Cap Fund - Direct Growth", category: "Small Cap", nav: 178.6, change: 2.1, change_pct: 1.19, return_1y: 26.2, return_3y: 22.4, aum: "28,900 Cr" },
-  { code: "118979", name: "DSP Small Cap Fund - Direct Growth", category: "Small Cap", nav: 182.4, change: 2.45, change_pct: 1.36, return_1y: 32.1, return_3y: 25.6, aum: "14,200 Cr" },
-  { code: "120281", name: "ICICI Prudential Smallcap Fund - Direct Growth", category: "Small Cap", nav: 88.5, change: 1.2, change_pct: 1.37, return_1y: 34.2, return_3y: 26.9, aum: "8,900 Cr" },
-  { code: "149639", name: "Navi Nifty 50 Index Fund - Direct Growth", category: "Index Fund", nav: 16.8, change: 0.11, change_pct: 0.66, return_1y: 21.2, return_3y: 15.5, aum: "1,800 Cr" },
-  { code: "149174", name: "ICICI Prudential Nifty Next 50 Index Fund - Direct Growth", category: "Index Fund", nav: 52.4, change: 0.48, change_pct: 0.92, return_1y: 35.8, return_3y: 22.1, aum: "4,500 Cr" },
-  { code: "147721", name: "Motilal Oswal Nifty Midcap 150 Index Fund - Direct Growth", category: "Index Fund", nav: 36.8, change: 0.45, change_pct: 1.24, return_1y: 42.8, return_3y: 28.4, aum: "1,200 Cr" },
-  { code: "148630", name: "UTI Nifty Next 50 Index Fund - Direct Growth", category: "Index Fund", nav: 28.5, change: 0.26, change_pct: 0.92, return_1y: 35.6, return_3y: 22.0, aum: "3,400 Cr" },
-  { code: "119060", name: "HDFC ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 1280.4, change: 14.5, change_pct: 1.15, return_1y: 31.8, return_3y: 23.5, aum: "14,800 Cr" },
-  { code: "118765", name: "Nippon India ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 138.2, change: 1.65, change_pct: 1.21, return_1y: 28.5, return_3y: 21.4, aum: "15,200 Cr" },
-  { code: "119777", name: "SBI Long Term Equity Fund (ELSS) - Direct Growth", category: "ELSS (Tax Saver)", nav: 385.6, change: 4.5, change_pct: 1.18, return_1y: 34.2, return_3y: 25.8, aum: "23,900 Cr" },
-  { code: "120853", name: "Quant ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 420.1, change: 6.5, change_pct: 1.57, return_1y: 38.6, return_3y: 29.4, aum: "10,400 Cr" },
-  { code: "118467", name: "Mirae Asset ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", nav: 48.9, change: 0.45, change_pct: 0.93, return_1y: 22.5, return_3y: 17.8, aum: "21,800 Cr" },
-  { code: "120300", name: "ICICI Prudential Value Discovery Fund - Direct Growth", category: "Value Equity", nav: 412.5, change: 4.8, change_pct: 1.18, return_1y: 32.4, return_3y: 26.5, aum: "44,100 Cr" },
-  { code: "119800", name: "Kotak Debt Hybrid Fund - Direct Growth", category: "Debt Hybrid", nav: 54.2, change: 0.22, change_pct: 0.41, return_1y: 13.8, return_3y: 11.2, aum: "2,800 Cr" },
-  { code: "120844", name: "Quant Healthcare Fund - Direct Growth", category: "Sectoral Pharma", nav: 16.8, change: 0.18, change_pct: 1.08, return_1y: 36.4, return_3y: 24.5, aum: "2,100 Cr" },
+  { code: "122639", name: "Parag Parikh Flexi Cap Fund - Direct Growth", category: "Flexi Cap", fund_house: "PPFAS Mutual Fund", nav: 95.64, change: -0.68, change_pct: -0.71, return_1y: 0.3, return_3y: 11.2, aum: "62,500 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118989", name: "HDFC Mid Cap Fund - Direct Growth", category: "Mid Cap", fund_house: "HDFC Mutual Fund", nav: 230.81, change: -2.43, change_pct: -1.04, return_1y: 3.3, return_3y: 13.4, aum: "60,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118778", name: "Nippon India Small Cap Fund - Direct Growth", category: "Small Cap", fund_house: "Nippon India Mutual Fund", nav: 204.82, change: -1.07, change_pct: -0.52, return_1y: 9.6, return_3y: 10.6, aum: "46,300 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120823", name: "Quant Multi Cap Fund (Active) - Direct Growth", category: "Multi Cap", fund_house: "quant Mutual Fund", nav: 707.99, change: -2.0, change_pct: -0.28, return_1y: 5.8, return_3y: 5.7, aum: "9,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119598", name: "SBI Large Cap Fund (Bluechip) - Direct Growth", category: "Large Cap", fund_house: "SBI Mutual Fund", nav: 108.04, change: -0.77, change_pct: -0.71, return_1y: 1.2, return_3y: 8.8, aum: "43,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120503", name: "Axis ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", fund_house: "Axis Mutual Fund", nav: 118.06, change: -1.01, change_pct: -0.85, return_1y: 6.7, return_3y: 10.7, aum: "34,100 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119835", name: "SBI Contra Fund - Direct Growth", category: "Contra Equity", fund_house: "SBI Mutual Fund", nav: 417.6, change: -2.66, change_pct: -0.63, return_1y: -4.1, return_3y: 7.9, aum: "29,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118825", name: "Mirae Asset Large Cap Fund - Direct Growth", category: "Large Cap", fund_house: "Mirae Asset Mutual Fund", nav: 133.42, change: -1.37, change_pct: -1.02, return_1y: -0.1, return_3y: 8.7, aum: "38,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120586", name: "ICICI Prudential Large Cap Fund (Bluechip) - Direct Growth", category: "Large Cap", fund_house: "ICICI Prudential Mutual Fund", nav: 123.83, change: -1.18, change_pct: -0.94, return_1y: -2.5, return_3y: 9.3, aum: "42,100 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119775", name: "Kotak Mid Cap Fund (Emerging Equity) - Direct Growth", category: "Mid Cap", fund_house: "Kotak Mahindra Mutual Fund", nav: 163.46, change: -1.59, change_pct: -0.96, return_1y: 2.6, return_3y: 13.2, aum: "37,600 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120828", name: "Quant Small Cap Fund - Direct Growth", category: "Small Cap", fund_house: "quant Mutual Fund", nav: 307.47, change: -0.72, change_pct: -0.23, return_1y: 12.0, return_3y: 11.3, aum: "17,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "145206", name: "Tata Small Cap Fund - Direct Growth", category: "Small Cap", fund_house: "Tata Mutual Fund", nav: 41.52, change: -0.14, change_pct: -0.34, return_1y: 0.0, return_3y: 6.0, aum: "6,100 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119065", name: "HDFC Index S&P BSE Sensex Fund - Direct Growth", category: "Index Fund", fund_house: "HDFC Mutual Fund", nav: 787.04, change: -7.53, change_pct: -0.95, return_1y: -3.1, return_3y: 5.9, aum: "4,900 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120716", name: "UTI Nifty 50 Index Fund - Direct Growth", category: "Index Fund", fund_house: "UTI Mutual Fund", nav: 178.08, change: -1.73, change_pct: -0.96, return_1y: -2.5, return_3y: 6.8, aum: "16,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120594", name: "ICICI Prudential Technology Fund - Direct Growth", category: "Sectoral Tech", fund_house: "ICICI Prudential Mutual Fund", nav: 206.31, change: -3.79, change_pct: -1.8, return_1y: -13.4, return_3y: 3.4, aum: "11,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120137", name: "SBI Magnum Constant Maturity Fund - Direct Growth", category: "Debt G-Sec", fund_house: "SBI Mutual Fund", nav: 69.37, change: -0.09, change_pct: -0.13, return_1y: 2.6, return_3y: 6.5, aum: "1,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118987", name: "HDFC Corporate Bond Fund - Direct Growth", category: "Debt Corporate", fund_house: "HDFC Mutual Fund", nav: 35.33, change: 0.02, change_pct: 0.06, return_1y: 3.4, return_3y: 6.6, aum: "28,300 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118701", name: "Nippon India Liquid Fund - Direct Growth", category: "Debt Liquid", fund_house: "Nippon India Mutual Fund", nav: 7080.22, change: 0.24, change_pct: 0.0, return_1y: 6.7, return_3y: 6.9, aum: "32,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "145552", name: "Motilal Oswal Nasdaq 100 FOF - Direct Growth", category: "International", fund_house: "Motilal Oswal Mutual Fund", nav: 59.76, change: 0.23, change_pct: 0.39, return_1y: 20.9, return_3y: 27.4, aum: "4,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "130206", name: "Edelweiss Arbitrage Fund - Direct Growth", category: "Arbitrage", fund_house: "Edelweiss Mutual Fund", nav: 22.86, change: -0.02, change_pct: -0.09, return_1y: 6.7, return_3y: 7.4, aum: "11,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118481", name: "Bandhan Value Fund (Sterling) - Direct Growth", category: "Value Equity", fund_house: "Bandhan Mutual Fund", nav: 174.34, change: -1.47, change_pct: -0.84, return_1y: 0.3, return_3y: 8.9, aum: "8,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119250", name: "DSP Large Cap Fund (Top 100) - Direct Growth", category: "Large Cap", fund_house: "DSP Mutual Fund", nav: 529.33, change: -5.21, change_pct: -0.97, return_1y: -0.9, return_3y: 10.3, aum: "3,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120348", name: "Invesco India Contra Fund - Direct Growth", category: "Contra Equity", fund_house: "Invesco Mutual Fund", nav: 169.18, change: -1.49, change_pct: -0.87, return_1y: 3.9, return_3y: 13.2, aum: "14,900 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118533", name: "Franklin India Mid Cap Fund (Prima) - Direct Growth", category: "Mid Cap", fund_house: "Franklin Templeton Mutual Fund", nav: 3138.9, change: -26.95, change_pct: -0.85, return_1y: -0.9, return_3y: 11.3, aum: "9,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119528", name: "Aditya Birla Sun Life Large Cap Fund - Direct Growth", category: "Large Cap", fund_house: "Aditya Birla Sun Life Mutual Fund", nav: 599.35, change: -4.78, change_pct: -0.79, return_1y: -1.3, return_3y: 8.8, aum: "24,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118955", name: "HDFC Flexi Cap Fund - Direct Growth", category: "Flexi Cap", fund_house: "HDFC Mutual Fund", nav: 2425.28, change: -20.87, change_pct: -0.85, return_1y: 7.0, return_3y: 14.9, aum: "58,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120492", name: "JM Flexi Cap Fund - Direct Growth", category: "Flexi Cap", fund_house: "JM Financial Mutual Fund", nav: 118.49, change: -1.22, change_pct: -1.02, return_1y: 6.4, return_3y: 11.5, aum: "3,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120334", name: "ICICI Prudential Multi-Asset Fund - Direct Growth", category: "Multi Asset", fund_house: "ICICI Prudential Mutual Fund", nav: 886.65, change: -3.39, change_pct: -0.38, return_1y: -2.0, return_3y: 11.5, aum: "41,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "149185", name: "Kotak Multi Cap Fund - Direct Growth", category: "Multi Cap", fund_house: "Kotak Mahindra Mutual Fund", nav: 21.92, change: -0.19, change_pct: -0.86, return_1y: 2.6, return_3y: 13.1, aum: "12,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120662", name: "UTI Flexi Cap Fund - Direct Growth", category: "Flexi Cap", fund_house: "UTI Mutual Fund", nav: 364.41, change: -3.88, change_pct: -1.05, return_1y: 4.9, return_3y: 7.9, aum: "25,100 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118650", name: "Nippon India Multi Cap Fund - Direct Growth", category: "Multi Cap", fund_house: "Nippon India Mutual Fund", nav: 334.1, change: -2.5, change_pct: -0.74, return_1y: 0.8, return_3y: 11.0, aum: "31,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119018", name: "HDFC Large Cap Fund (Top 100) - Direct Growth", category: "Large Cap", fund_house: "HDFC Mutual Fund", nav: 1272.42, change: -10.99, change_pct: -0.86, return_1y: -0.4, return_3y: 7.3, aum: "33,500 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118632", name: "Nippon India Large Cap Fund - Direct Growth", category: "Large Cap", fund_house: "Nippon India Mutual Fund", nav: 105.93, change: -1.07, change_pct: -1.0, return_1y: 0.6, return_3y: 10.4, aum: "28,900 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120152", name: "Kotak Large Cap Fund (Bluechip) - Direct Growth", category: "Large Cap", fund_house: "Kotak Mahindra Mutual Fund", nav: 683.61, change: -7.38, change_pct: -1.07, return_1y: -0.6, return_3y: 9.4, aum: "7,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118269", name: "Canara Robeco Large Cap Fund - Direct Growth", category: "Large Cap", fund_house: "Canara Robeco Mutual Fund", nav: 76.34, change: -0.78, change_pct: -1.01, return_1y: 1.2, return_3y: 10.2, aum: "12,300 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120841", name: "Quant Mid Cap Fund - Direct Growth", category: "Mid Cap", fund_house: "quant Mutual Fund", nav: 237.95, change: -1.44, change_pct: -0.6, return_1y: 0.1, return_3y: 5.8, aum: "10,100 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "127042", name: "Motilal Oswal Midcap Fund - Direct Growth", category: "Mid Cap", fund_house: "Motilal Oswal Mutual Fund", nav: 120.24, change: -1.31, change_pct: -1.08, return_1y: 4.7, return_3y: 14.3, aum: "14,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118668", name: "Nippon India Growth Mid Cap Fund - Direct Growth", category: "Mid Cap", fund_house: "Nippon India Mutual Fund", nav: 4883.41, change: -50.28, change_pct: -1.02, return_1y: 5.2, return_3y: 13.0, aum: "27,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119716", name: "SBI Midcap Fund - Direct Growth", category: "Mid Cap", fund_house: "SBI Mutual Fund", nav: 263.05, change: -2.05, change_pct: -0.77, return_1y: -0.2, return_3y: 7.2, aum: "18,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "147445", name: "Mirae Asset Midcap Fund - Direct Growth", category: "Mid Cap", fund_house: "Mirae Asset Mutual Fund", nav: 43.08, change: -0.31, change_pct: -0.71, return_1y: 4.8, return_3y: 12.2, aum: "15,600 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "130503", name: "HDFC Small Cap Fund - Direct Growth", category: "Small Cap", fund_house: "HDFC Mutual Fund", nav: 155.08, change: -0.79, change_pct: -0.51, return_1y: -2.3, return_3y: 6.6, aum: "31,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "146130", name: "Canara Robeco Small Cap Fund - Direct Growth", category: "Small Cap", fund_house: "Canara Robeco Mutual Fund", nav: 44.4, change: -0.25, change_pct: -0.56, return_1y: 3.8, return_3y: 8.2, aum: "10,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "125497", name: "SBI Small Cap Fund - Direct Growth", category: "Small Cap", fund_house: "SBI Mutual Fund", nav: 212.2, change: -0.59, change_pct: -0.28, return_1y: 9.8, return_3y: 10.1, aum: "28,900 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119212", name: "DSP Small Cap Fund - Direct Growth", category: "Small Cap", fund_house: "DSP Mutual Fund", nav: 251.6, change: 0.38, change_pct: 0.15, return_1y: 15.8, return_3y: 13.6, aum: "14,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120591", name: "ICICI Prudential Smallcap Fund - Direct Growth", category: "Small Cap", fund_house: "ICICI Prudential Mutual Fund", nav: 100.53, change: -0.41, change_pct: -0.41, return_1y: 3.8, return_3y: 7.4, aum: "8,900 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "149039", name: "Navi Nifty 50 Index Fund - Direct Growth", category: "Index Fund", fund_house: "Navi Mutual Fund", nav: 16.72, change: -0.16, change_pct: -0.95, return_1y: -2.4, return_3y: 6.8, aum: "1,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120684", name: "ICICI Prudential Nifty Next 50 Index Fund - Direct Growth", category: "Index Fund", fund_house: "ICICI Prudential Mutual Fund", nav: 66.66, change: -0.59, change_pct: -0.88, return_1y: 4.3, return_3y: 11.6, aum: "4,500 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "147622", name: "Motilal Oswal Nifty Midcap 150 Index Fund - Direct Growth", category: "Index Fund", fund_house: "Motilal Oswal Mutual Fund", nav: 40.51, change: -0.38, change_pct: -0.93, return_1y: 0.7, return_3y: 10.6, aum: "1,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "143341", name: "UTI Nifty Next 50 Index Fund - Direct Growth", category: "Index Fund", fund_house: "UTI Mutual Fund", nav: 26.64, change: -0.24, change_pct: -0.89, return_1y: 4.5, return_3y: 11.9, aum: "3,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119060", name: "HDFC ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", fund_house: "HDFC Mutual Fund", nav: 1564.88, change: -17.72, change_pct: -1.12, return_1y: -0.6, return_3y: 11.0, aum: "14,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "118803", name: "Nippon India ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", fund_house: "Nippon India Mutual Fund", nav: 149.81, change: -1.11, change_pct: -0.74, return_1y: 3.9, return_3y: 10.5, aum: "15,200 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "119723", name: "SBI ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", fund_house: "SBI Mutual Fund", nav: 475.33, change: -4.21, change_pct: -0.88, return_1y: -2.8, return_3y: 11.0, aum: "23,900 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120847", name: "Quant ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", fund_house: "quant Mutual Fund", nav: 465.31, change: -1.52, change_pct: -0.33, return_1y: 9.7, return_3y: 10.4, aum: "10,400 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "135781", name: "Mirae Asset ELSS Tax Saver Fund - Direct Growth", category: "ELSS (Tax Saver)", fund_house: "Mirae Asset Mutual Fund", nav: 59.31, change: -0.37, change_pct: -0.62, return_1y: 2.1, return_3y: 10.9, aum: "21,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120323", name: "ICICI Prudential Value Fund (Value Discovery) - Direct Growth", category: "Value Equity", fund_house: "ICICI Prudential Mutual Fund", nav: 527.31, change: -4.76, change_pct: -0.89, return_1y: -4.0, return_3y: 10.5, aum: "44,100 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "120154", name: "Kotak Conservative Hybrid Fund - Direct Growth", category: "Debt Hybrid", fund_house: "Kotak Mahindra Mutual Fund", nav: 70.92, change: -0.17, change_pct: -0.24, return_1y: 2.6, return_3y: 7.5, aum: "2,800 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
+  { code: "151853", name: "Quant Healthcare Fund - Direct Growth", category: "Sectoral Pharma", fund_house: "quant Mutual Fund", nav: 20.19, change: -0.13, change_pct: -0.64, return_1y: 29.7, return_3y: 19.0, aum: "2,100 Cr", nav_date: "24-12-2026", nav_source: "fallback" },
 ];
 
 export function calculateSipOutcome(

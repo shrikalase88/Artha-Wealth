@@ -98,7 +98,7 @@ export function PullToRefresh({ children }: { children: React.ReactNode }) {
           />
           <span>
             {isRefreshing
-              ? "Syncing live data..."
+              ? "Refreshing data..."
               : progress >= 1
               ? "Release to refresh"
               : "Pull to refresh"}

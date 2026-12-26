@@ -104,7 +104,7 @@ export default function WidgetsPage() {
             <span>B2B White-Label Finance Widgets</span>
           </h1>
           <p className="mt-1.5 text-xs sm:text-sm text-muted-foreground max-w-2xl">
-            Licensed, domain-locked widgets built for finance creators, CAs, newsletters, and SEBI-registered advisory sites — branded with your logo, colors, and zero competing links.
+            White-label, domain-restricted widgets built for finance creators, CAs, newsletters, and SEBI-registered advisory sites — branded with your logo, colors, and zero competing links.
           </p>
         </div>
 
@@ -194,7 +194,7 @@ export default function WidgetsPage() {
                       ? "bg-white/5 border-white/10 text-zinc-300"
                       : "bg-white border-zinc-200 text-zinc-600"
                   }`}>
-                    Licensed Preview
+                    White-Label Preview
                   </span>
                 </div>
 
@@ -291,14 +291,14 @@ export default function WidgetsPage() {
           {/* What White-Label Partners Receive */}
           <Card className="border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-zinc-900/60 p-5">
             <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">
-              Included With White-Label Licensing
+              Included With White-Label Partner Setup
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               {[
                 "Your brand logo, typography & accent palette",
-                "Domain-whitelisted CSP (zero unauthorized hotlinking)",
+                "Domain-restricted CSP (zero unauthorized hotlinking)",
                 "Optional attribution removal on all widget cards",
-                "Dedicated API key & priority quote SLA",
+                "Custom feed hookup (bring your own licensed quotes or AMFI EOD)",
               ].map((perk) => (
                 <div key={perk} className="flex items-start gap-2 text-zinc-700 dark:text-zinc-300">
                   <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />

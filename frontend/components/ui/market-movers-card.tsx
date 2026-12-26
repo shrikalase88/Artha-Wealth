@@ -168,34 +168,28 @@ export function MarketMoversCard({
               onMouseEnter={() => setActiveHoverIdx(idx)}
               onMouseLeave={() => setActiveHoverIdx(null)}
               className={cn(
-                "group relative flex items-center justify-between py-2.5 px-2 rounded-xl transition-all duration-150 ease-out cursor-pointer",
+                "group relative flex items-center justify-between gap-2.5 py-2.5 px-2 rounded-xl transition-all duration-150 ease-out cursor-pointer",
                 isHovered ? "bg-zinc-100/90 dark:bg-white/[0.04] shadow-xs" : "hover:bg-zinc-50 dark:hover:bg-white/[0.02]"
               )}
             >
               {/* Left Column: Rank, Ticker & Name */}
-              <div className="flex items-center gap-2.5 min-w-0 w-[38%] sm:w-[28%] shrink-0">
-                <span className="text-[10px] font-mono font-medium text-zinc-400 dark:text-zinc-500 w-4 text-center">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <span className="text-[10px] font-mono font-medium text-zinc-400 dark:text-zinc-500 w-4 shrink-0 text-center">
                   #{idx + 1}
                 </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-white tracking-tight truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                      {mover.name}
-                    </span>
-                    {mover.symbol && (
-                      <span className="hidden md:inline-block text-[9px] font-mono text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800/80 px-1.5 py-0.2 rounded border border-zinc-200 dark:border-white/[0.05]">
-                        {mover.symbol}
-                      </span>
-                    )}
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs sm:text-[13px] font-semibold text-zinc-900 dark:text-white tracking-tight truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                    {mover.name}
+                  </p>
                   <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
                     {currencySymbol}{Number(mover.value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {mover.symbol ? <span className="text-zinc-400 dark:text-zinc-500"> · {mover.symbol}</span> : null}
                   </p>
                 </div>
               </div>
 
-              {/* Center Column: Professional Diverging Bi-Directional Delta Bar */}
-              <div className="flex-1 mx-2 sm:mx-4 relative h-6 flex items-center">
+              {/* Center Column: Diverging Bi-Directional Delta Bar */}
+              <div className="hidden xs:flex w-20 sm:w-28 shrink-0 relative h-6 items-center">
                 {/* Background Track with Center Zero Line */}
                 <div className="absolute inset-x-0 h-1.5 bg-zinc-200 dark:bg-zinc-800/60 rounded-full overflow-hidden border border-zinc-300/40 dark:border-white/[0.04]">
                   {/* Subtle center hairline at 50% */}
@@ -205,8 +199,7 @@ export function MarketMoversCard({
                 {/* Diverging Bar extending from Center (50%) */}
                 <div className="absolute inset-x-0 h-full flex items-center">
                   {isPositive ? (
-                    // Gainers extend from 50% to the right
-                    <div 
+                    <div
                       className="absolute left-1/2 h-2 rounded-r-full transition-all duration-300 ease-out"
                       style={{
                         width: `${barWidthPercent / 2}%`,
@@ -217,8 +210,7 @@ export function MarketMoversCard({
                       }}
                     />
                   ) : (
-                    // Decliners extend from 50% to the left
-                    <div 
+                    <div
                       className="absolute right-1/2 h-2 rounded-l-full transition-all duration-300 ease-out"
                       style={{
                         width: `${barWidthPercent / 2}%`,
@@ -232,10 +224,10 @@ export function MarketMoversCard({
                 </div>
               </div>
 
-              {/* Right Column: High-Precision Percentage Pill & Points */}
-              <div className="flex items-center justify-end gap-1.5 shrink-0 w-[24%] sm:w-[20%] text-right">
+              {/* Right Column: Percentage Pill */}
+              <div className="flex items-center justify-end shrink-0 text-right">
                 <div className={cn(
-                  "flex items-center justify-center gap-0.5 px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold border transition-colors min-w-[68px] sm:min-w-[76px]",
+                  "flex items-center justify-center gap-0.5 px-2 py-1 rounded-md text-[11px] font-mono font-bold border transition-colors min-w-[68px]",
                   isPositive
                     ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 group-hover:bg-emerald-500/15"
                     : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20 group-hover:bg-rose-500/15"

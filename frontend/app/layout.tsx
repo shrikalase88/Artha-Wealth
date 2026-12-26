@@ -4,21 +4,21 @@ import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Artha Wealth — Finance Hub",
-  description: "All-in-one Global Finance Hub. Live stock market analytics across India, US, Europe, China, Japan, and Arab markets, mutual funds aggregator, CAS statement parser, and currency exchange.",
-  keywords: "finance hub, wealth management, stock market analytics, mutual funds, portfolio tracker, CAS parser, currency exchange",
+  title: "Artha Wealth — Finance Research & Planning Hub",
+  description: "India & global market overview (delayed quotes), verified AMFI EOD mutual fund NAVs, daily reference FX rates, SIP step-up planner, and local portfolio XIRR tracker.",
+  keywords: "finance hub, India mutual funds, AMFI NAV, SIP calculator, XIRR tracker, currency converter, global indices",
   openGraph: {
-    title: "Artha Wealth — Finance Hub",
-    description: "All-in-one Global Finance Hub for live global markets, mutual funds, portfolio analytics, and currency exchange.",
+    title: "Artha Wealth — Finance Research & Planning Hub",
+    description: "Delayed global market indices, verified AMFI EOD mutual funds, daily reference FX rates, SIP planning, and local portfolio XIRR tracking.",
     url: "https://artha-wealth.vercel.app",
     siteName: "Artha Wealth",
-    locale: "en_US",
+    locale: "en_IN",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Artha Wealth — Finance Hub",
-    description: "All-in-one Global Finance Hub for live global markets, mutual funds, portfolio analytics, and currency exchange.",
+    title: "Artha Wealth — Finance Research & Planning Hub",
+    description: "Delayed global market indices, verified AMFI EOD mutual funds, daily reference FX rates, SIP planning, and local portfolio XIRR tracking.",
   },
   icons: {
     icon: "/icon?v=4",

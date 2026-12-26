@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Briefcase,
   Code2,
+  Tag,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -117,6 +118,12 @@ function DashboardNavContent() {
       href: "/widgets", 
       icon: Code2,
       isActive: pathname === "/widgets" 
+    },
+    { 
+      name: "Pricing", 
+      href: "/pricing", 
+      icon: Tag,
+      isActive: pathname === "/pricing" 
     },
     { 
       name: "About Us", 

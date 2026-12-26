@@ -196,11 +196,11 @@ export function SectorPerformanceChart({
         </div>
       </div>
 
-      {/* SVG Canvas with Horizontal Scroll on Narrow Viewports */}
+      {/* SVG Canvas scaling cleanly across desktop and mobile */}
       <div className="relative w-full overflow-x-auto scrollbar-none">
         <svg
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-          className="w-full h-[230px] min-w-[500px] overflow-visible select-none"
+          className="w-full h-auto max-h-[240px] min-w-[340px] sm:min-w-0 select-none"
         >
           <defs>
             {/* Emerald Gradient (Good Trend) */}

@@ -20,6 +20,8 @@ interface ParsedQuote {
   price: number;
   change: number;
   change_pct: number;
+  dayLow?: number;
+  dayHigh?: number;
   marketTimeIso?: string;
   marketState?: string;
   quoteSourceName?: string;
@@ -161,6 +163,14 @@ async function fetchYahooBatchQuotes(
           price,
           change,
           change_pct,
+          dayLow:
+            typeof row.regularMarketDayLow === "number" && Number.isFinite(row.regularMarketDayLow)
+              ? roundTo(row.regularMarketDayLow, decimals)
+              : undefined,
+          dayHigh:
+            typeof row.regularMarketDayHigh === "number" && Number.isFinite(row.regularMarketDayHigh)
+              ? roundTo(row.regularMarketDayHigh, decimals)
+              : undefined,
           marketTimeIso:
             typeof row.regularMarketTime === "number" && row.regularMarketTime > 0
               ? new Date(row.regularMarketTime * 1000).toISOString()
@@ -227,6 +237,14 @@ async function fetchYahooChartQuote(
         price,
         change,
         change_pct,
+        dayLow:
+          typeof meta.regularMarketDayLow === "number" && Number.isFinite(meta.regularMarketDayLow)
+            ? roundTo(meta.regularMarketDayLow, decimals)
+            : undefined,
+        dayHigh:
+          typeof meta.regularMarketDayHigh === "number" && Number.isFinite(meta.regularMarketDayHigh)
+            ? roundTo(meta.regularMarketDayHigh, decimals)
+            : undefined,
         marketTimeIso:
           typeof meta.regularMarketTime === "number" && meta.regularMarketTime > 0
             ? new Date(meta.regularMarketTime * 1000).toISOString()
@@ -289,7 +307,20 @@ export async function getLiveMarketSummary(regionParam: string, fresh = false) {
   const mergeList = (items: TickerItem[]): TickerItem[] =>
     items.map((item) => {
       const q = quoteMap.get(item.symbol);
-      return q ? { ...item, price: q.price, change: q.change, change_pct: q.change_pct } : item;
+      return q
+        ? {
+            ...item,
+            price: q.price,
+            change: q.change,
+            change_pct: q.change_pct,
+            day_low: q.dayLow,
+            day_high: q.dayHigh,
+            quote_source: "live" as const,
+          }
+        : {
+            ...item,
+            quote_source: "fallback" as const,
+          };
     });
 
   const nowIso = new Date().toISOString();
@@ -304,11 +335,15 @@ export async function getLiveMarketSummary(regionParam: string, fresh = false) {
     source,
     provider: liveCount > 0 ? "Yahoo Finance Quotes" : "Artha Snapshot Baseline",
     delay_note:
-      liveCount > 0
-        ? firstLive?.quoteSourceName || "Delayed Market Quotes (~15m)"
-        : "Static Snapshot (Upstream Rate-Limited)",
+      source === "live"
+        ? firstLive?.quoteSourceName || "Exchange-Delayed Quotes (~15m)"
+        : source === "partial"
+        ? `Partial Delayed (${liveCount}/${uniqueSymbols.length}) + Snapshot`
+        : "Cached Snapshot (Upstream Unavailable)",
     as_of: firstLive?.marketTimeIso || nowIso,
     updated_at: nowIso,
+    live_count: liveCount,
+    total_count: uniqueSymbols.length,
   };
 }
 
@@ -336,18 +371,19 @@ export async function getLiveCurrencyRates(fresh = false) {
     // Fall back cleanly
   }
 
-  // Only query Yahoo FX in 1 batch if open.er-api failed or to enrich intraday spot delta
+  // Only query Yahoo FX in 1 batch to enrich intraday spot delta when available
   const yahooFxMap = await fetchYahooBatchQuotes(
     CURRENCY_PAIR_CONFIG.map((p) => p.symbol),
     4,
     fresh
   );
 
-  let liveCount = erRates ? 1 : 0;
+  let yahooCount = 0;
+  let erCount = 0;
   const rates = CURRENCY_PAIR_CONFIG.map((pair) => {
     const yahooQuote = yahooFxMap.get(pair.symbol);
     if (yahooQuote) {
-      liveCount++;
+      yahooCount++;
       return {
         symbol: pair.symbol,
         name: pair.name,
@@ -355,39 +391,54 @@ export async function getLiveCurrencyRates(fresh = false) {
         price: yahooQuote.price,
         change: yahooQuote.change,
         change_pct: yahooQuote.change_pct,
+        rate_source: "live" as const,
       };
     }
 
     const perInr = erRates?.[pair.short];
     if (typeof perInr === "number" && perInr > 0) {
+      erCount++;
       const inrPrice = roundTo(1 / perInr, 4);
-      const change = roundTo(inrPrice - pair.price, 4);
+      // Daily reference API has no intraday previous close; omit fabricated delta
       return {
         symbol: pair.symbol,
         name: pair.name,
         short: pair.short,
         price: inrPrice,
-        change,
-        change_pct: pair.change_pct,
+        change: null,
+        change_pct: null,
+        rate_source: "reference" as const,
       };
     }
 
-    return pair;
+    return {
+      ...pair,
+      change: null,
+      change_pct: null,
+      rate_source: "fallback" as const,
+    };
   });
 
   const nowIso = new Date().toISOString();
-  const usedYahoo = yahooFxMap.size > 0;
+  const source: "live" | "reference" | "fallback" =
+    yahooCount > 0 ? "live" : erCount > 0 ? "reference" : "fallback";
 
   return {
     rates,
-    source: liveCount > 0 ? ("live" as const) : ("fallback" as const),
-    provider: usedYahoo
-      ? "Yahoo Finance FX + Open ER"
-      : erRates
-      ? "Open Exchange Rates"
-      : "Artha Snapshot Baseline",
-    delay_note: usedYahoo ? "Spot FX Indication" : erRates ? "Daily Reference FX Rate" : "Static Snapshot",
-    as_of: erTimestampIso || nowIso,
+    source,
+    provider:
+      yahooCount > 0
+        ? "Yahoo Finance FX + Open ER"
+        : erCount > 0
+        ? "Open Exchange Rates (open.er-api.com)"
+        : "Artha Reference Snapshot",
+    delay_note:
+      yahooCount > 0
+        ? "Indicative Spot FX (Delayed)"
+        : erCount > 0
+        ? "Daily Reference FX Rate"
+        : "Cached Snapshot (FX Feed Unavailable)",
+    as_of: erTimestampIso || (source === "fallback" ? "2026-12-26T00:02:31.000Z" : nowIso),
     updated_at: nowIso,
   };
 }
@@ -404,6 +455,7 @@ export async function getLiveTopFunds(fresh = false): Promise<MutualFundItem[]> 
       );
       if (!res.ok) return { ...fund, nav_source: "fallback" as const };
       const json = await res.json();
+      const meta = json?.meta ?? {};
       const rows = json?.data;
       if (Array.isArray(rows) && rows.length > 0) {
         const currentNav = parseFloat(rows[0].nav);
@@ -413,16 +465,20 @@ export async function getLiveTopFunds(fresh = false): Promise<MutualFundItem[]> 
           const change_pct = prevNav > 0 ? Math.round((change / prevNav) * 10000) / 100 : 0;
           return {
             ...fund,
+            fund_house:
+              typeof meta.fund_house === "string" && meta.fund_house.trim()
+                ? meta.fund_house
+                : fund.fund_house,
             nav: currentNav,
             change,
             change_pct,
-            nav_date: typeof rows[0].date === "string" ? rows[0].date : undefined,
+            nav_date: typeof rows[0].date === "string" ? rows[0].date : fund.nav_date,
             nav_source: "live" as const,
           };
         }
       }
     } catch {
-      // Fallback to curated baseline fund metrics
+      // Fallback to verified baseline fund metrics
     }
     return { ...fund, nav_source: "fallback" as const };
   });
@@ -456,29 +512,32 @@ export async function getFundHistoryDetail(code: string) {
       const prevNav = prev ? parseFloat(prev.nav) : nav;
       const change = roundTo(nav - prevNav, 2);
       const change_pct = prevNav > 0 ? roundTo((change / prevNav) * 100, 2) : 0;
+      const hasLiveRow = Boolean(latest && Number.isFinite(parseFloat(latest.nav)));
 
       return {
         fund: {
           code,
           name: baseline?.name || meta.scheme_name || `Scheme ${code}`,
           category: baseline?.category || meta.scheme_category || "Mutual Fund",
+          fund_house: meta.fund_house || baseline?.fund_house || "AMFI Registered AMC",
           aum: baseline?.aum || "N/A",
           return_1y: baseline?.return_1y ?? null,
           return_3y: baseline?.return_3y ?? null,
           nav,
           change,
           change_pct,
-          nav_date: typeof latest?.date === "string" ? latest.date : undefined,
-          nav_source: "live" as const,
+          nav_date: typeof latest?.date === "string" ? latest.date : baseline?.nav_date,
+          nav_source: hasLiveRow ? ("live" as const) : ("fallback" as const),
         },
         scheme_meta: {
-          fund_house: meta.fund_house || "AMFI Registered AMC",
+          fund_house: meta.fund_house || baseline?.fund_house || "AMFI Registered AMC",
           scheme_type: meta.scheme_type || "Open Ended",
           scheme_category: meta.scheme_category || baseline?.category || "Equity / Hybrid",
           isin_growth: meta.isin_growth || null,
         },
         history,
-        source: "AMFI / mfapi.in",
+        source: hasLiveRow ? "AMFI / mfapi.in (EOD)" : "Cached Baseline (AMFI feed unavailable)",
+        as_of: typeof latest?.date === "string" ? latest.date : baseline?.nav_date || null,
       };
     }
   } catch {
@@ -492,6 +551,7 @@ export async function getFundHistoryDetail(code: string) {
           code,
           name: `Scheme ${code}`,
           category: "Mutual Fund",
+          fund_house: "Unknown AMC",
           aum: "N/A",
           return_1y: null,
           return_3y: null,
@@ -501,12 +561,13 @@ export async function getFundHistoryDetail(code: string) {
           nav_source: "fallback" as const,
         },
     scheme_meta: {
-      fund_house: "AMFI Registered AMC",
+      fund_house: baseline?.fund_house || "Unknown AMC",
       scheme_type: "Open Ended",
       scheme_category: baseline?.category || "Mutual Fund",
       isin_growth: null,
     },
     history: [],
-    source: "Curated Baseline (AMFI feed unavailable)",
+    source: "Cached Baseline (AMFI feed unavailable)",
+    as_of: baseline?.nav_date || null,
   };
 }
