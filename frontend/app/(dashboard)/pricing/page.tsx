@@ -152,7 +152,7 @@ export default function PricingPage() {
       <div className="p-4 rounded-2xl border border-border bg-zinc-50/70 dark:bg-zinc-900/40 flex items-start gap-3 text-xs text-muted-foreground">
         <ShieldCheck className="h-4 w-4 text-zinc-500 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          Artha Wealth is an educational software utility — not a SEBI-registered Investment Adviser or AMFI ARN distributor. Equity quotes are exchange-delayed (~15m) or cached snapshots when upstream feeds throttle; mutual fund NAVs update from AMFI / mfapi.in End-of-Day feeds.
+          Artha Wealth is an educational software utility — not a SEBI-registered Investment Adviser or AMFI ARN distributor. Equity quotes are exchange-delayed (~15m) or based on the last market close when exchanges are closed; mutual fund NAVs update from AMFI / mfapi.in End-of-Day feeds.
         </p>
       </div>
     </div>

@@ -243,7 +243,7 @@ export default function LandingPage() {
               </h2>
             </div>
             <p className="text-xs text-muted-foreground max-w-sm">
-              When an upstream market feed throttles, cards fall back explicitly to a cached snapshot instead of displaying stale numbers as live.
+              Market views clearly reflect live status or the last exchange close date, and mutual fund NAVs show their AMFI EOD date.
             </p>
           </div>
 

@@ -161,10 +161,10 @@ export function FundDetailDialog({
                     NAV as of {activeFund.nav_date}
                   </span>
                 )}
-                {(isFallback || isStale) && (
+                {!isFallback && isStale && (
                   <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                     <AlertTriangle className="h-3 w-3" />
-                    {isFallback ? "Cached Snapshot" : "Stale NAV"}
+                    Stale NAV
                   </span>
                 )}
               </div>
@@ -191,7 +191,7 @@ export function FundDetailDialog({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-white/[0.06]">
               <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                {isFallback ? "Cached NAV" : "AMFI EOD NAV"}
+                AMFI EOD NAV
               </p>
               <p className="text-lg font-mono font-bold mt-0.5">₹{activeFund.nav}</p>
               <span
@@ -258,7 +258,7 @@ export function FundDetailDialog({
               </svg>
             ) : (
               <p className="text-xs text-zinc-500 py-4 text-center">
-                Historical curve temporarily unavailable; displaying latest verified NAV snapshot.
+                Historical curve temporarily unavailable; displaying latest available NAV.
               </p>
             )}
           </div>

@@ -340,7 +340,7 @@ export async function getLiveMarketSummary(regionParam: string, fresh = false) {
         : source === "partial"
         ? `Partial Delayed (${liveCount}/${uniqueSymbols.length}) + Snapshot`
         : "Cached Snapshot (Upstream Unavailable)",
-    as_of: firstLive?.marketTimeIso || nowIso,
+    as_of: firstLive?.marketTimeIso || null,
     updated_at: nowIso,
     live_count: liveCount,
     total_count: uniqueSymbols.length,

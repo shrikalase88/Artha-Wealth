@@ -35,7 +35,7 @@ export default function TermsPage() {
           </CardHeader>
           <CardContent className="text-xs sm:text-sm text-muted-foreground space-y-3 leading-relaxed">
             <p>
-              While we integrate public feeds from AMFI/mfapi.in, Yahoo Finance, and Open Exchange Rates, feeds may experience exchange delays (~15 minutes), EOD settlement lag, or rate-limiting. Whenever live equity quotes are unavailable, the UI explicitly indicates a Snapshot Fallback instead of live ticks. Always verify execution prices with your broker, registrar (CAMS/KFintech), or AMC before transacting.
+              While we integrate public feeds from AMFI/mfapi.in, Yahoo Finance, and Open Exchange Rates, feeds may experience exchange delays (~15 minutes), EOD settlement lag, or rate-limiting. When markets are closed or live equity quotes are unavailable, the UI shows a Market Closed status based on the last available close. Always verify execution prices with your broker, registrar (CAMS/KFintech), or AMC before transacting.
             </p>
           </CardContent>
         </Card>

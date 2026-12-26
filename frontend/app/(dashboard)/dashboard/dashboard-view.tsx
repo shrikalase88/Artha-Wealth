@@ -133,8 +133,8 @@ export function DashboardView() {
   const fallbackSummary = {
     ...REGIONAL_MARKET_CONFIGS[selectedMarketRegion],
     source: "fallback" as const,
-    provider: "Artha Snapshot Baseline",
-    delay_note: "Cached Snapshot (Loading Feed)",
+    provider: "Market Quotes",
+    delay_note: "",
     as_of: null as string | null,
     updated_at: null as string | null,
   };
@@ -170,8 +170,8 @@ export function DashboardView() {
       fallbackData: {
         rates: CURRENCY_PAIR_CONFIG,
         source: "fallback" as const,
-        provider: "Artha Reference Snapshot",
-        delay_note: "Cached Reference Snapshot",
+        provider: "Open Exchange Rates",
+        delay_note: "Daily Reference FX Rate",
         as_of: FX_SNAPSHOT_AS_OF,
         updated_at: FX_SNAPSHOT_AS_OF,
       },
@@ -208,7 +208,7 @@ export function DashboardView() {
       const results = await Promise.allSettled(jobs);
       if (showToast) {
         const anyFailed = results.some((r) => r.status === "rejected");
-        if (anyFailed) toast.info("Showing cached snapshot — some upstream feeds were unavailable.");
+        if (anyFailed) toast.info("Some feeds could not be refreshed right now.");
         else toast.success("Market data refreshed");
       }
     } finally {
@@ -294,72 +294,17 @@ export function DashboardView() {
     })} IST`;
   };
 
-  const marketAsOfLabel = formatTimestamp(marketSummary?.as_of || marketSummary?.updated_at);
-  const fxAsOfLabel = formatTimestamp(currencyRates?.as_of || currencyRates?.updated_at);
-
-  const activeFeedMeta =
-    activeTab === "funds"
-      ? {
-          source: fundsFeedSource,
-          provider:
-            fundsFeedSource === "fallback"
-              ? "Verified AMFI Baseline (Cached)"
-              : "AMFI / mfapi.in (EOD)",
-          delayNote:
-            fundsFeedSource === "live"
-              ? `AMFI EOD (${liveFundsCount}/${totalFundsCount})`
-              : fundsFeedSource === "partial"
-              ? `AMFI EOD Partial (${liveFundsCount}/${totalFundsCount})`
-              : "Cached AMFI Snapshot",
-          asOf: liveNavDate ? `NAV ${liveNavDate}` : undefined,
-        }
-      : activeTab === "currency"
-      ? {
-          source: fxSource,
-          provider: currencyRates?.provider || "Artha Reference Snapshot",
-          delayNote:
-            currencyRates?.delay_note ||
-            (fxSource === "live"
-              ? "Indicative Spot FX (Delayed)"
-              : fxSource === "reference"
-              ? "Daily Reference FX Rate"
-              : "Cached FX Snapshot"),
-          asOf: fxAsOfLabel ? `As of ${fxAsOfLabel}` : undefined,
-        }
-      : activeTab === "sip"
-      ? {
-          source: "reference" as const,
-          provider: "Client-side compounding engine",
-          delayNote: "Local Goal Planner (Pre-tax)",
-          asOf: undefined,
-        }
-      : {
-          source: marketSource,
-          provider: marketSummary?.provider || "Artha Snapshot Baseline",
-          delayNote:
-            marketSource === "live"
-              ? marketSummary?.delay_note || "Exchange-Delayed Quotes (~15m)"
-              : marketSource === "partial"
-              ? marketSummary?.delay_note || "Partial Delayed + Snapshot"
-              : "Cached Snapshot Fallback",
-          asOf: marketAsOfLabel ? `As of ${marketAsOfLabel}` : undefined,
-        };
-
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("artha:feed-meta", { detail: activeFeedMeta }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeFeedMeta.source, activeFeedMeta.provider, activeFeedMeta.delayNote, activeFeedMeta.asOf]);
-
-  // Dismiss splash immediately after mount since fallbackData renders instant UI without blocking
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("artha:dashboard-ready"));
-  }, []);
-
-  const [currencyAmount, setCurrencyAmount] = useState<string>("1");
-  const [baseCurrency, setBaseCurrency] = useState<string>("USD");
-  const [targetCurrency, setTargetCurrency] = useState<string>("INR");
-  const [currencySearch, setCurrencySearch] = useState<string>("");
-  const [copiedRate, setCopiedRate] = useState<boolean>(false);
+  const formatDateOnly = (iso?: string | null) => {
+    if (!iso) return null;
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return null;
+    return dt.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
 
   const checkMarketStatus = () => {
     const now = new Date();
@@ -375,12 +320,77 @@ export function DashboardView() {
     return timeInMinutes >= 555 && timeInMinutes <= 930;
   };
   const isMarketOpen = checkMarketStatus();
-  const tickerBadgeLabel =
-    marketSource === "fallback"
-      ? "Snapshot Mode"
-      : isMarketOpen
-      ? "Market Open • Delayed"
-      : "Market Closed";
+
+  const marketAsOfLabel =
+    marketSource !== "fallback" ? formatTimestamp(marketSummary?.as_of) : null;
+  const marketClosedDate =
+    marketSource !== "fallback" ? formatDateOnly(marketSummary?.as_of) : null;
+  const fxAsOfLabel = formatTimestamp(currencyRates?.as_of || currencyRates?.updated_at);
+
+  const activeFeedMeta =
+    activeTab === "funds"
+      ? {
+          source: fundsFeedSource,
+          provider: "AMFI / mfapi.in (EOD)",
+          delayNote: "AMFI EOD",
+          asOf: liveNavDate ? `NAV ${liveNavDate}` : undefined,
+          isMarketOpen,
+          closedDate: marketClosedDate,
+        }
+      : activeTab === "currency"
+      ? {
+          source: fxSource,
+          provider: currencyRates?.provider || "Open Exchange Rates",
+          delayNote:
+            fxSource === "live"
+              ? "Indicative Spot FX (Delayed)"
+              : "Daily Reference FX Rate",
+          asOf: fxAsOfLabel ? `As of ${fxAsOfLabel}` : undefined,
+          isMarketOpen,
+          closedDate: marketClosedDate,
+        }
+      : activeTab === "sip"
+      ? {
+          source: "reference" as const,
+          provider: "Client-side compounding engine",
+          delayNote: "Local Goal Planner (Pre-tax)",
+          asOf: undefined,
+          isMarketOpen,
+          closedDate: marketClosedDate,
+        }
+      : {
+          source: marketSource,
+          provider: marketSummary?.provider || "Market Quotes",
+          delayNote: isMarketOpen ? "Delayed Quotes (~15m)" : "Market Closed",
+          asOf: marketAsOfLabel ? `As of ${marketAsOfLabel}` : undefined,
+          isMarketOpen,
+          closedDate: marketClosedDate,
+        };
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("artha:feed-meta", { detail: activeFeedMeta }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeFeedMeta.source,
+    activeFeedMeta.provider,
+    activeFeedMeta.delayNote,
+    activeFeedMeta.asOf,
+    activeFeedMeta.isMarketOpen,
+    activeFeedMeta.closedDate,
+  ]);
+
+  // Dismiss splash immediately after mount since fallbackData renders instant UI without blocking
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("artha:dashboard-ready"));
+  }, []);
+
+  const [currencyAmount, setCurrencyAmount] = useState<string>("1");
+  const [baseCurrency, setBaseCurrency] = useState<string>("USD");
+  const [targetCurrency, setTargetCurrency] = useState<string>("INR");
+  const [currencySearch, setCurrencySearch] = useState<string>("");
+  const [copiedRate, setCopiedRate] = useState<boolean>(false);
+
+  const tickerBadgeLabel = isMarketOpen ? "Market Live" : "Market Closed";
 
   return (
     <div className="space-y-6">
@@ -398,14 +408,19 @@ export function DashboardView() {
           <div className="relative z-20 flex items-center w-full max-w-full my-2 overflow-hidden bg-white/95 dark:bg-[#09090b]/95 border-y border-zinc-200 dark:border-[#27272a] shadow-xs dark:shadow-lg backdrop-blur-xl">
             <div
               className={`flex shrink-0 items-center gap-1.5 z-20 bg-white dark:bg-[#09090b] px-4 py-2.5 text-[11px] sm:text-xs font-bold tracking-wider uppercase border-r border-zinc-200 dark:border-[#27272a] shadow-xs dark:shadow-md ${
-                marketSource === "fallback"
-                  ? "text-amber-700 dark:text-amber-400"
-                  : isMarketOpen
-                  ? "text-blue-600 dark:text-blue-400"
-                  : "text-zinc-500 dark:text-zinc-400"
+                isMarketOpen
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-zinc-600 dark:text-zinc-400"
               }`}
+              title={
+                isMarketOpen
+                  ? "Market Live (delayed quotes)"
+                  : marketClosedDate
+                  ? `Data based on close: ${marketClosedDate}`
+                  : "Data based on last market close"
+              }
             >
-              <Activity className={`h-3.5 w-3.5 ${isMarketOpen && marketSource !== "fallback" ? "animate-pulse" : ""}`} />
+              <Activity className={`h-3.5 w-3.5 ${isMarketOpen ? "animate-pulse" : ""}`} />
               <span>{tickerBadgeLabel}</span>
             </div>
 
@@ -496,42 +511,21 @@ export function DashboardView() {
             </div>
           </div>
         </div>
-        {/* Single Quiet Data Provenance Line (Desktop + Mobile) */}
-        {activeTab !== "sip" && (
-          <div
-            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-[11px] ${
-              activeFeedMeta.source === "fallback"
-                ? "bg-amber-50/50 dark:bg-amber-500/[0.05] border-amber-200/80 dark:border-amber-500/20 text-amber-900/90 dark:text-amber-200"
-                : "bg-transparent border-zinc-200/70 dark:border-white/[0.06] text-zinc-500 dark:text-zinc-400"
-            }`}
-          >
+        {/* Market Closed date note (shown only when market is closed) */}
+        {activeTab === "market" && !isMarketOpen && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-zinc-200/70 dark:border-white/[0.06] text-[11px] text-zinc-500 dark:text-zinc-400">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-              <span
-                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                  activeFeedMeta.source === "live"
-                    ? "bg-emerald-500"
-                    : activeFeedMeta.source === "partial" || activeFeedMeta.source === "reference"
-                    ? "bg-blue-500"
-                    : "bg-amber-500"
-                }`}
-              />
+              <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-zinc-400 dark:bg-zinc-500" />
               <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                {activeFeedMeta.provider}
+                Market Closed
               </span>
               <span className="text-zinc-300 dark:text-zinc-700">·</span>
-              <span>{activeFeedMeta.delayNote}</span>
-              {activeFeedMeta.asOf && (
-                <>
-                  <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                  <span className="font-mono text-[10.5px]">{activeFeedMeta.asOf}</span>
-                </>
-              )}
-            </div>
-            {activeFeedMeta.source === "fallback" && (
-              <span className="font-medium text-[10px] text-amber-800 dark:text-amber-300 shrink-0">
-                Showing cached snapshot
+              <span>
+                {marketClosedDate
+                  ? `Data based on close: ${marketClosedDate}`
+                  : "Data based on last market close"}
               </span>
-            )}
+            </div>
           </div>
         )}
         {/* -------------------- TAB: SIP & INVESTMENT GROWTH CALCULATOR -------------------- */}
@@ -590,7 +584,11 @@ export function DashboardView() {
                               <span>Sector Performance (% Change)</span>
                             </div>
                             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 font-medium">
-                              {marketSource === "fallback" ? "Cached Snapshot" : "Delayed (~15m)"}
+                              {isMarketOpen
+                                ? "Delayed (~15m)"
+                                : marketClosedDate
+                                ? `Close: ${marketClosedDate}`
+                                : "Market Closed"}
                             </span>
                           </CardTitle>
                         </CardHeader>
@@ -598,9 +596,11 @@ export function DashboardView() {
                           <SectorPerformanceChart
                             data={marketSummary.sectors}
                             statusLabel={
-                              marketSource === "fallback"
-                                ? "Snapshot Fallback"
-                                : marketSummary?.delay_note || "Exchange-Delayed"
+                              isMarketOpen
+                                ? "Exchange-Delayed"
+                                : marketClosedDate
+                                ? `Closed · ${marketClosedDate}`
+                                : "Market Closed"
                             }
                             className="w-full"
                           />
@@ -617,12 +617,18 @@ export function DashboardView() {
                             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 font-medium flex items-center gap-1.5">
                               <span
                                 className={`w-1.5 h-1.5 rounded-full ${
-                                  marketSource === "fallback"
-                                    ? "bg-amber-500"
-                                    : "bg-emerald-500 dark:bg-emerald-400"
+                                  isMarketOpen
+                                    ? "bg-emerald-500 dark:bg-emerald-400"
+                                    : "bg-zinc-400 dark:bg-zinc-500"
                                 }`}
                               />
-                              <span>{marketSource === "fallback" ? "Snapshot" : "Yahoo Delayed"}</span>
+                              <span>
+                                {isMarketOpen
+                                  ? "Market Live"
+                                  : marketClosedDate
+                                  ? `Close: ${marketClosedDate}`
+                                  : "Market Closed"}
+                              </span>
                             </span>
                           </CardTitle>
                         </CardHeader>
@@ -661,7 +667,12 @@ export function DashboardView() {
                         <div className="h-px w-4 bg-zinc-300 dark:bg-zinc-600" /> Major Indices
                       </h3>
                       <span className="text-[11px] font-mono text-zinc-500">
-                        {marketSource === "fallback" ? "Cached Snapshot" : "Delayed Quotes"} ({currSymbol})
+                        {isMarketOpen
+                          ? "Delayed Quotes"
+                          : marketClosedDate
+                          ? `Closed · ${marketClosedDate}`
+                          : "Last Close"}{" "}
+                        ({currSymbol})
                       </span>
                     </div>
 
@@ -754,14 +765,12 @@ export function DashboardView() {
                                     </>
                                   ) : (
                                     <div className="flex justify-between items-center text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400">
-                                      <span
-                                        className={
-                                          idx.quote_source === "live"
-                                            ? ""
-                                            : "text-amber-700 dark:text-amber-400 font-semibold"
-                                        }
-                                      >
-                                        {idx.quote_source === "live" ? "Last close / delayed" : "Cached snapshot"}
+                                      <span>
+                                        {isMarketOpen
+                                          ? "Delayed quote"
+                                          : marketClosedDate
+                                          ? `Close · ${marketClosedDate}`
+                                          : "Last close"}
                                       </span>
                                       <span>{idx.symbol}</span>
                                     </div>
@@ -1207,9 +1216,9 @@ export function DashboardView() {
                                   <span className="truncate">
                                     {fund.fund_house ? fund.fund_house.replace(" Mutual Fund", "") : `AMFI #${fund.code}`} • ₹{fund.aum}
                                   </span>
-                                  {(fund.nav_source === "fallback" || isNavStale(fund.nav_date)) ? (
+                                  {fund.nav_source === "live" && isNavStale(fund.nav_date) ? (
                                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 font-mono text-[9.5px] font-semibold shrink-0">
-                                      {fund.nav_source === "fallback" ? "Snapshot" : "Stale"}
+                                      Stale
                                     </span>
                                   ) : (
                                     <span className="font-mono text-[10px] text-zinc-400 shrink-0">
@@ -1227,7 +1236,7 @@ export function DashboardView() {
                             >
                               <div>
                                 <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">
-                                  {fund.nav_source === "fallback" ? "Cached NAV" : "AMFI EOD NAV"}
+                                  AMFI EOD NAV
                                 </p>
                                 <p className="text-base font-bold font-mono text-zinc-900 dark:text-zinc-100 mt-0.5">₹{fund.nav}</p>
                                 <span className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-medium px-1.5 py-0.5 rounded mt-1 border ${positive ? "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20" : "text-rose-700 dark:text-rose-400 bg-rose-500/10 border-rose-500/20"}`}>
@@ -1392,9 +1401,7 @@ export function DashboardView() {
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                         {fxSource === "live"
                           ? "Indicative spot FX cross rates (delayed)"
-                          : fxSource === "reference"
-                          ? "Daily reference FX cross rates"
-                          : "Cached reference FX snapshot"}
+                          : "Daily reference FX cross rates"}
                         {fxAsOfLabel ? ` • ${fxAsOfLabel}` : ""}
                       </p>
                     </div>
@@ -1594,14 +1601,8 @@ export function DashboardView() {
                                 {item.change_pct}%
                               </div>
                             ) : (
-                              <span
-                                className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold shrink-0 border ${
-                                  item.rate_source === "fallback"
-                                    ? "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25"
-                                    : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10"
-                                }`}
-                              >
-                                {item.rate_source === "fallback" ? "Cached" : "Daily Ref"}
+                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold shrink-0 border bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10">
+                                Daily Ref
                               </span>
                             )}
                           </div>

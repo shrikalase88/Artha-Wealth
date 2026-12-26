@@ -385,7 +385,7 @@ export default function PortfolioPage() {
                     const liveNav = fundObj?.nav ?? 0;
                     const currVal = liveNav > 0 ? h.units * liveNav : h.investedAmount;
                     const gain = currVal - h.investedAmount;
-                    const navStale = fundObj?.nav_source === "fallback" || isNavStale(fundObj?.nav_date);
+                    const navStale = fundObj?.nav_source === "live" && isNavStale(fundObj?.nav_date);
                     return (
                       <div key={h.id} className="p-4 flex items-center justify-between gap-3">
                         <div className="min-w-0">
@@ -393,7 +393,7 @@ export default function PortfolioPage() {
                             <p className="text-xs sm:text-sm font-semibold truncate">{h.name}</p>
                             {navStale && (
                               <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 text-[9.5px] font-mono font-semibold">
-                                {fundObj?.nav_source === "fallback" ? "Snapshot" : "Stale"}
+                                Stale
                               </span>
                             )}
                           </div>

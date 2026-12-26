@@ -91,7 +91,7 @@ export default function AboutPage() {
               <strong className="text-foreground">not a SEBI-registered Investment Adviser (RIA) or AMFI ARN distributor</strong>.
             </p>
             <p>
-              Equity quotes may be delayed (~15m) or fallback snapshots when upstream feeds throttle; MF NAVs reflect AMFI End-of-Day updates. Mutual fund investments are subject to market risks.
+              Equity quotes may be delayed (~15m) or based on the last available close when markets are shut; MF NAVs reflect AMFI End-of-Day updates. Mutual fund investments are subject to market risks.
             </p>
           </CardContent>
         </Card>
