@@ -36,8 +36,8 @@ export default function PrivacyPage() {
             </p>
             <p>
               If you consent to a <strong>Free Portfolio Review partner match</strong>, your details are used solely to introduce you to a SEBI-registered investment adviser or qualified partner, never sold to unrelated marketing brokers. You may request deletion anytime at{" "}
-              <a href="mailto:shrikantkalase1998@gmail.com" className="text-blue-600 dark:text-blue-400 underline">
-                shrikantkalase1998@gmail.com
+              <a href="mailto:shrikalase88@gmail.com" className="text-blue-600 dark:text-blue-400 underline">
+                shrikalase88@gmail.com
               </a>.
             </p>
           </CardContent>

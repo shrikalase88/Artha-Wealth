@@ -92,6 +92,9 @@ export default function LandingPage() {
             <Link href="/widgets" className="hover:text-foreground transition-colors">
               Widgets
             </Link>
+            <Link href="/contact" className="hover:text-foreground transition-colors">
+              Contact
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">

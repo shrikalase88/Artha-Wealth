@@ -1,6 +1,7 @@
 "use client";
 
-import { Clock, Globe } from "lucide-react";
+import Link from "next/link";
+import { Clock, Globe, Home } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -95,6 +96,14 @@ export function TopBar() {
       </div>
 
       <div className="flex items-center gap-4 shrink-0">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.06] border border-transparent hover:border-zinc-200/80 dark:hover:border-white/10 transition-all"
+        >
+          <Home className="h-3.5 w-3.5 stroke-[1.8]" />
+          <span>Home</span>
+        </Link>
+
         {mounted && (
           <div className="flex items-center gap-2 text-xs font-mono text-zinc-600 dark:text-zinc-400">
             <Clock className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500 stroke-[1.8]" />

@@ -46,8 +46,8 @@ export default function TermsPage() {
           </CardHeader>
           <CardContent className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
             B2B and white-label finance widgets are offered on an authorized per-domain partner basis; unauthorized framing of Artha Wealth pages is restricted. Commercial redistribution of exchange-delayed quotes requires appropriate upstream data licensing or partner-supplied feeds. Contact{" "}
-            <a href="mailto:shrikantkalase1998@gmail.com" className="text-blue-600 dark:text-blue-400 underline">
-              shrikantkalase1998@gmail.com
+            <a href="mailto:shrikalase88@gmail.com" className="text-blue-600 dark:text-blue-400 underline">
+              shrikalase88@gmail.com
             </a>{" "}
             for commercial or white-label setup.
           </CardContent>

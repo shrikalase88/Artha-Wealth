@@ -74,6 +74,8 @@ export function DashboardView() {
   useEffect(() => {
     if (tabParam && ["market", "funds", "currency", "sip"].includes(tabParam)) {
       setActiveTab(tabParam);
+    } else if (!tabParam) {
+      setActiveTab("market");
     }
   }, [tabParam]);
 
@@ -1646,6 +1648,7 @@ export function DashboardView() {
         onToggleCompare={handleToggleCompareFund}
         onSimulateSip={() => {
           setActiveTab("sip");
+          window.dispatchEvent(new CustomEvent("artha:switch-tab", { detail: "sip" }));
           router.push("/dashboard?tab=sip", { scroll: false });
         }}
       />

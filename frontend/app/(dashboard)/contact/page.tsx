@@ -90,10 +90,10 @@ export default function ContactPage() {
                   <div className="min-w-0">
                     <p className="text-[11px] font-medium text-muted-foreground">Email</p>
                     <a
-                      href="mailto:shrikantkalase1998@gmail.com"
+                      href="mailto:shrikalase88@gmail.com"
                       className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline truncate block"
                     >
-                      shrikantkalase1998@gmail.com
+                      shrikalase88@gmail.com
                     </a>
                   </div>
                 </div>
@@ -103,12 +103,12 @@ export default function ContactPage() {
                     <Phone className="h-4.5 w-4.5 stroke-[1.8]" />
                   </div>
                   <div>
-                    <p className="text-[11px] font-medium text-muted-foreground">Mobile Phone</p>
+                    <p className="text-[11px] font-medium text-muted-foreground">Mobile Number</p>
                     <a
-                      href="tel:+918237976269"
+                      href="tel:+919096180081"
                       className="text-xs font-mono font-semibold text-foreground hover:text-blue-600 dark:hover:text-blue-400"
                     >
-                      +91 8237976269
+                      +91-9096180081
                     </a>
                   </div>
                 </div>
